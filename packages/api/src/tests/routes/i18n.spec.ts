@@ -430,6 +430,25 @@ describe('POST /i18n/repositories', () => {
       // A folder whose name only starts the same is another folder.
       expect((await add(admin.headers, { localesPath: 'apps/web-admin/locales' })).status).toBe(200);
     });
+
+    it('reads a folder and a manifest without their empty segments, as GitHub reads them', async () => {
+      const admin = await signedInAdmin();
+      const web = await added(await add(admin.headers, { localesPath: 'apps/web/locales', manifestPath: 'i18n.json' }));
+      const again = await added(await add(admin.headers, { localesPath: '/apps//web/locales/' }));
+
+      expect(again).toMatchObject({ id: web.id, created: false });
+      expect((await add(admin.headers, { localesPath: '/apps/web/locales/admin' })).status).toBe(400);
+      expect((await add(admin.headers, { localesPath: 'apps/admin/locales', manifestPath: '/i18n.json' })).status).toBe(
+        400,
+      );
+
+      const admin2 = await added(
+        await add(admin.headers, { localesPath: '//apps/admin/locales', manifestPath: 'apps//admin/i18n.json' }),
+      );
+      const [row] = await db().select().from(i18nRepositories).where(eq(i18nRepositories.id, admin2.id));
+
+      expect(row).toMatchObject({ localesPath: 'apps/admin/locales', manifestPath: 'apps/admin/i18n.json' });
+    });
   });
 
   it('keeps the path of a manifest that is not beside the languages', async () => {
@@ -1642,6 +1661,7 @@ describe('PATCH /i18n/repositories/:id', () => {
         [`${LOCALES}/fr/common.json`]: { hello: 'Bonjour' },
         [`${LOCALES}/en/common.json`]: { hello: 'Hello' },
         'config/i18n.json': { source: 'fr' },
+        'apps/admin/locales/fr/common.json': { hello: 'Bonjour' },
       },
     });
 
@@ -1807,6 +1827,44 @@ describe('PATCH /i18n/repositories/:id', () => {
     }
 
     expect(await rowOf(repoRow.id)).toMatchObject({ branch: 'main', localesPath: LOCALES, manifestPath: null });
+  });
+
+  it('refuses a folder that another row of the repository holds, in another form or taken at the same time', async () => {
+    const repoRow = await repository();
+    const admin = await signedInAdmin();
+    const repo = withRepo();
+    const answering = repo.fetch.getMockImplementation()!;
+    const sibling = {
+      ...repoRow,
+      id: newId(),
+      localesPath: 'apps/admin/locales',
+      branchPrefix: 'i18n-admin',
+      organizationId: await insertOrganization(),
+    };
+
+    await db().insert(i18nRepositories).values(sibling);
+
+    expect((await patch(repoRow.id, admin.headers, { localesPath: '/apps//admin/locales/' })).status).toBe(400);
+    expect((await patch(repoRow.id, admin.headers, { manifestPath: '/apps/admin/locales/manifest.json' })).status).toBe(
+      400,
+    );
+
+    await db().delete(i18nRepositories).where(eq(i18nRepositories.id, sibling.id));
+
+    // The other row arrives while GitHub checks the folder, after the check of the siblings.
+    repo.fetch.mockImplementation(async (url, init) => {
+      if (String(url).includes('/contents/apps/admin/locales')) {
+        await db().insert(i18nRepositories).values(sibling).onConflictDoNothing();
+      }
+
+      return answering(url, init);
+    });
+
+    const res = await patch(repoRow.id, admin.headers, { localesPath: 'apps/admin/locales' });
+
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toMatch(/at the same time/);
+    expect((await rowOf(repoRow.id)).localesPath).toBe(LOCALES);
   });
 
   it('answers 502 with the reason when GitHub fails the check, and writes nothing', async () => {

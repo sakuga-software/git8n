@@ -10,3 +10,15 @@ export const withoutTrailingSlashes = (path: string): string => {
   while (end > 0 && path[end - 1] === '/') end -= 1;
   return path.slice(0, end);
 };
+
+/**
+ * Removes the empty segments of a path: `/apps//web/locales/` gives `apps/web/locales`.
+ *
+ * GitHub reads the two forms as one folder, because `insideRepository` drops
+ * the same segments. Two rows must not hold one folder in two forms.
+ */
+export const withoutEmptySegments = (path: string): string =>
+  path
+    .split('/')
+    .filter((segment) => segment.length > 0)
+    .join('/');

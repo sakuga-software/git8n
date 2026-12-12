@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { i18nRepositories, newId, organizations, pgCodeOf, type I18nRepository, type PublishMode } from '@git8n/db';
 import { auth } from '@/auth';
 import { db } from '@/db';
-import { withoutTrailingSlashes } from '@/utils/trailing-slashes';
+import { withoutEmptySegments } from '@/utils/trailing-slashes';
 import {
   ask,
   GithubAppNotConfiguredError,
@@ -207,14 +207,14 @@ export class OverlappingFolderError extends UnknownRepositoryError {
  */
 const refuseAnOverlap = (siblings: readonly I18nRepository[], localesPath: string, manifestPath: string): void => {
   for (const sibling of siblings) {
-    if (overlaps(sibling.localesPath, localesPath)) {
+    if (overlaps(withoutEmptySegments(sibling.localesPath), localesPath)) {
       throw new OverlappingFolderError(
         `${sibling.owner}/${sibling.name} already translates ${sibling.localesPath} in ${sibling.id} (${displayNameOf(sibling)}). ` +
           `A folder cannot be the folder of another row, hold it, or be inside it.`,
       );
     }
 
-    if (manifestPathOf(sibling) === manifestPath) {
+    if (withoutEmptySegments(manifestPathOf(sibling)) === manifestPath) {
       throw new OverlappingFolderError(
         `${sibling.id} (${displayNameOf(sibling)}) already uses the manifest ${manifestPath}. Name another one.`,
       );
@@ -247,13 +247,14 @@ export const addRepository = async (input: NewRepository, creatorId: string, att
     throw new Error('A repository needs at least its source language.');
   }
 
-  const localesPath = withoutTrailingSlashes(input.localesPath);
+  const localesPath = withoutEmptySegments(input.localesPath);
+  const manifestPath = input.manifestPath === undefined ? undefined : withoutEmptySegments(input.manifestPath);
   const siblings = await rowsOf(input.owner, input.name);
-  const existing = siblings.find((row) => row.localesPath === localesPath);
+  const existing = siblings.find((row) => withoutEmptySegments(row.localesPath) === localesPath);
 
   if (existing) return { repository: existing, created: false };
 
-  refuseAnOverlap(siblings, localesPath, input.manifestPath ?? `${localesPath}/manifest.json`);
+  refuseAnOverlap(siblings, localesPath, manifestPath ?? `${localesPath}/manifest.json`);
 
   await ensureReachable(input.installationId, input.owner, input.name);
 
@@ -273,10 +274,9 @@ export const addRepository = async (input: NewRepository, creatorId: string, att
         name: input.name,
         label: input.label ?? null,
         branch: input.branch || 'main',
-        // A path that ends in a slash would double in a URL.
         localesPath,
         branchPrefix: branchPrefixFor(localesPath, new Set(siblings.map((row) => row.branchPrefix))),
-        manifestPath: input.manifestPath ?? null,
+        manifestPath: manifestPath ?? null,
         languages: input.languages,
         publishMode: input.publishMode ?? 'commit',
       })
@@ -394,7 +394,8 @@ export const updateRepository = async (id: string, change: RepositoryChange): Pr
 
   const set: Partial<I18nRepository> = {
     ...change,
-    ...(change.localesPath === undefined ? {} : { localesPath: withoutTrailingSlashes(change.localesPath) }),
+    ...(change.localesPath === undefined ? {} : { localesPath: withoutEmptySegments(change.localesPath) }),
+    ...(typeof change.manifestPath === 'string' ? { manifestPath: withoutEmptySegments(change.manifestPath) } : {}),
   };
   const next = { ...row, ...set };
 
@@ -406,18 +407,29 @@ export const updateRepository = async (id: string, change: RepositoryChange): Pr
 
   await ensureOnGithub(row, next);
 
-  const changed = await db().transaction(async (tx) => {
-    const [updated] = await tx.update(i18nRepositories).set(set).where(eq(i18nRepositories.id, id)).returning();
+  const changed = await db()
+    .transaction(async (tx) => {
+      const [updated] = await tx.update(i18nRepositories).set(set).where(eq(i18nRepositories.id, id)).returning();
 
-    if (change.label !== undefined) {
-      await tx
-        .update(organizations)
-        .set({ name: displayNameOf(updated) })
-        .where(eq(organizations.id, updated.organizationId));
-    }
+      if (change.label !== undefined) {
+        await tx
+          .update(organizations)
+          .set({ name: displayNameOf(updated) })
+          .where(eq(organizations.id, updated.organizationId));
+      }
 
-    return updated;
-  });
+      return updated;
+    })
+    .catch((error: unknown) => {
+      // Another call took the folder between the check of the siblings and the update.
+      if (pgCodeOf(error) === '23505') {
+        throw new OverlappingFolderError(
+          `Another row of ${row.owner}/${row.name} took ${next.localesPath} at the same time. Choose another folder.`,
+        );
+      }
+
+      throw error;
+    });
 
   forgetRepository(id);
 
