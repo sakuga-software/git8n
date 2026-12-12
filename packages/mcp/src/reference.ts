@@ -68,6 +68,7 @@ other account reads the repositories where it is a member.
 | --------------- | ---------------------------------------------- |
 | \`id\`            | The identifier that the other tools take.      |
 | \`owner\`, \`name\` | The repository on GitHub.                      |
+| \`label\`         | The name the editor shows, or null.            |
 | \`branch\`        | The base branch.                               |
 | \`localesPath\`   | The folder of the locale files.                |
 | \`manifestPath\`  | The manifest, from the root of the repository. |

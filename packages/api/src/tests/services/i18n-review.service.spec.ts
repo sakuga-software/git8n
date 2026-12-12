@@ -33,6 +33,7 @@ const repository: I18nRepository = {
   installationId: 42,
   owner: 'acme',
   name: 'acme-app',
+  label: null,
   branch: 'main',
   localesPath: LOCALES,
   manifestPath: null,

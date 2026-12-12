@@ -1,7 +1,7 @@
 import '../setup-env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { i18nRepositories, members, newId } from '@git8n/db';
+import { i18nRepositories, members, newId, organizations } from '@git8n/db';
 import app from '../../app';
 import { env } from '@/config/env';
 import { clearI18nCatalogueCache } from '@/services/i18n-catalogue.service';
@@ -301,6 +301,58 @@ describe('POST /i18n/repositories', () => {
     const owners = await db().select().from(members).where(eq(members.organizationId, row.organizationId));
 
     expect(owners.map(({ userId, role }) => ({ userId, role }))).toEqual([{ userId: admin.userId, role: 'owner' }]);
+  });
+
+  /** One application of a monorepo gets a name of its own (G8N-118). */
+  it('keeps the name it is given, and names its organization with it', async () => {
+    const admin = await signedInAdmin();
+    const res = await app.request('/i18n/repositories', {
+      method: 'POST',
+      headers: { ...admin.headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        installationId: 42,
+        owner: 'acme',
+        name: 'acme-app',
+        label: '  Shop — web  ',
+        localesPath: 'apps/web/locales',
+        languages: ['fr'],
+      }),
+    });
+
+    expect(res.status).toBe(200);
+
+    const { id, label } = ((await res.json()) as { data: { id: string; label: string | null } }).data;
+    const [row] = await db().select().from(i18nRepositories).where(eq(i18nRepositories.id, id));
+    const [organization] = await db().select().from(organizations).where(eq(organizations.id, row.organizationId));
+    const listed = (await (await app.request('/i18n/repositories', { headers: admin.headers })).json()) as {
+      data: Array<{ label: string | null }>;
+    };
+
+    expect(label).toBe('Shop — web');
+    expect(organization.name).toBe('Shop — web');
+    expect(listed.data.map((entry) => entry.label)).toEqual(['Shop — web']);
+  });
+
+  it('gives no name to a repository connected with an empty one', async () => {
+    const admin = await signedInAdmin();
+    const res = await app.request('/i18n/repositories', {
+      method: 'POST',
+      headers: { ...admin.headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        installationId: 42,
+        owner: 'acme',
+        name: 'acme-app',
+        label: ' ',
+        localesPath: 'src',
+        languages: ['fr'],
+      }),
+    });
+    const { id, label } = ((await res.json()) as { data: { id: string; label: string | null } }).data;
+    const [row] = await db().select().from(i18nRepositories).where(eq(i18nRepositories.id, id));
+    const [organization] = await db().select().from(organizations).where(eq(organizations.id, row.organizationId));
+
+    expect(label).toBeNull();
+    expect(organization.name).toBe('acme/acme-app');
   });
 
   it('keeps the path of a manifest that is not beside the languages', async () => {
@@ -1547,6 +1599,32 @@ describe('PATCH /i18n/repositories/:id', () => {
     expect((await patch(repoRow.id, admin.headers, { pullRequestTitleTemplate: '' })).status).toBe(200);
     expect((await rowOf(repoRow.id)).pullRequestTitleTemplate).toBeNull();
     expect((await rowOf(repoRow.id)).pullRequestBodyTemplate).toBe('Merge me.\n\n{keys_list}');
+  });
+
+  it('renames the repository and its organization, and an empty name gives owner/name back', async () => {
+    const repoRow = await repository();
+    const admin = await signedInAdmin();
+    const organizationName = async () =>
+      (await db().select().from(organizations).where(eq(organizations.id, repoRow.organizationId)))[0].name;
+
+    const named = await patch(repoRow.id, admin.headers, { label: 'Shop — admin' });
+
+    expect(named.status).toBe(200);
+    expect(((await named.json()) as { data: { label: string } }).data.label).toBe('Shop — admin');
+    expect((await rowOf(repoRow.id)).label).toBe('Shop — admin');
+    expect(await organizationName()).toBe('Shop — admin');
+
+    expect((await patch(repoRow.id, admin.headers, { label: '' })).status).toBe(200);
+    expect((await rowOf(repoRow.id)).label).toBeNull();
+    expect(await organizationName()).toBe('acme/acme-app');
+  });
+
+  it('refuses a name longer than 100 characters, and counts it without the spaces around it', async () => {
+    const repoRow = await repository();
+    const admin = await signedInAdmin();
+
+    expect((await patch(repoRow.id, admin.headers, { label: 'x'.repeat(101) })).status).toBe(400);
+    expect((await patch(repoRow.id, admin.headers, { label: ` ${'x'.repeat(100)} ` })).status).toBe(200);
   });
 
   it('lists the formats beside the repository', async () => {

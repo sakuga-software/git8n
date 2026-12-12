@@ -3,6 +3,7 @@ import { Input } from '@heroui/react/input';
 import { TextArea } from '@heroui/react/textarea';
 import { DEFAULT_TEMPLATES, type TemplateKind } from '@git8n/db/messages';
 import {
+  displayNameOf,
   issuesOf,
   repositories as readRepositories,
   rightsIn,
@@ -26,6 +27,7 @@ import {
   fieldOfIssue,
   firstSectionWith,
   formOf,
+  LABEL_MAX,
   previewOf,
   problemsOf,
   sectionOf,
@@ -274,6 +276,23 @@ function SettingsOf({
   const panels: Record<Exclude<SettingsSection, 'members'>, React.ReactNode> = {
     repository: (
       <>
+        <Field
+          id="settings-label"
+          label="Nom"
+          hint={`Vide : ${repository.owner}/${repository.name}. Utile pour une application d'un monorepo.`}
+          problem={shown('label')}
+        >
+          <Input
+            id="settings-label"
+            value={form.label}
+            onChange={(event) => set('label', event.target.value)}
+            placeholder={`${repository.owner}/${repository.name}`}
+            maxLength={LABEL_MAX}
+            aria-invalid={shown('label') !== undefined}
+            aria-describedby="settings-label-problem"
+            className="h-9 text-[13px]"
+          />
+        </Field>
         <Field id="settings-branch" label="Branche" problem={shown('branch')}>
           <Input
             id="settings-branch"
@@ -381,13 +400,22 @@ function SettingsOf({
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[22px] font-semibold tracking-[-0.01em]">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
             Réglages de{' '}
-            <span className="font-mono text-[20px]">
-              {repository.owner}/{repository.name}
-            </span>
+            {repository.label ? (
+              repository.label
+            ) : (
+              <span className="font-mono text-[20px]">
+                {repository.owner}/{repository.name}
+              </span>
+            )}
           </h1>
+          {repository.label && (
+            <p className="text-muted font-mono text-[13px]">
+              {repository.owner}/{repository.name} · {repository.localesPath}
+            </p>
+          )}
           <p className="text-sub text-sm leading-normal">
             {admin
               ? "Ce que l'éditeur lit de ce dépôt, comment il y écrit, et qui le traduit."
@@ -419,7 +447,7 @@ function SettingsOf({
         ) : (
           <form
             onSubmit={save}
-            aria-label={`Réglages de ${repository.owner}/${repository.name}`}
+            aria-label={`Réglages de ${displayNameOf(repository)}`}
             className="flex min-w-0 flex-col gap-8"
           >
             <section

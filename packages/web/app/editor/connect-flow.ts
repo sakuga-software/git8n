@@ -100,8 +100,13 @@ export const languagesOf = (text: string): string[] => [
   ),
 ];
 
+/** The longest name the API takes. */
+export const LABEL_MAX = 100;
+
 /** The fields of the form, as typed. */
 export interface ConnectForm {
+  /** The name the editor shows. Empty: `<owner>/<name>`. */
+  label: string;
   branch: string;
   localesPath: string;
   manifestPath: string;
@@ -122,6 +127,8 @@ const LANGUAGE = /^[A-Za-z0-9_-]+$/;
 export const problemsOf = (form: ConnectForm): Partial<Record<ConnectField, string>> => {
   const problems: Partial<Record<ConnectField, string>> = {};
   const languages = languagesOf(form.languages);
+
+  if (form.label.trim().length > LABEL_MAX) problems.label = `Un nom tient en ${LABEL_MAX} caractères au plus.`;
 
   if (form.branch.trim() === '') problems.branch = "Indiquez la branche que l'éditeur lit et écrit.";
   else if (climbs(form.branch.trim())) problems.branch = 'Une branche ne contient ni « . » ni « .. » entre deux « / ».';
@@ -145,11 +152,13 @@ export const problemsOf = (form: ConnectForm): Partial<Record<ConnectField, stri
 /** The body of `POST /i18n/repositories`. A manifest left empty is the one beside the languages. */
 export const bodyOf = (choice: RepositoryChoice, form: ConnectForm, publishMode: PublishMode = 'commit') => {
   const manifestPath = form.manifestPath.trim();
+  const label = form.label.trim();
 
   return {
     installationId: choice.installationId,
     owner: choice.owner,
     name: choice.name,
+    ...(label === '' ? {} : { label }),
     branch: form.branch.trim(),
     localesPath: form.localesPath.trim().replace(/\/+$/, ''),
     ...(manifestPath === '' ? {} : { manifestPath }),

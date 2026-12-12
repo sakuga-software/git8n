@@ -4,7 +4,7 @@ import { createCache } from '@/utils/cache';
 import { describeError } from '@/utils/describe-error';
 import { heldProgressOf, type LanguageProgress, progressOf } from '@/services/i18n-progress.service';
 import { openPullOf, publishToken } from '@/services/i18n-pull-request.service';
-import { languagesOf, listRepositories } from '@/services/i18n-repositories.service';
+import { displayNameOf, languagesOf, listRepositories } from '@/services/i18n-repositories.service';
 
 /**
  * The page of every repository (DB-610): one page of the connected
@@ -37,6 +37,8 @@ export interface RepositoryOverview {
   id: string;
   owner: string;
   name: string;
+  /** Null means `<owner>/<name>`. */
+  label: string | null;
   branch: string;
   publishMode: PublishMode;
   source: string;
@@ -93,7 +95,8 @@ const mapLimited = async <T, R>(items: readonly T[], limit: number, map: (item: 
   return answers;
 };
 
-const fullName = (row: I18nRepository): string => `${row.owner}/${row.name}`;
+/** What a search matches and the list sorts by: the label first, then the repository on GitHub. */
+const fullName = (row: I18nRepository): string => `${displayNameOf(row)} ${row.owner}/${row.name}`;
 
 /** The share of the keys published, over the languages read. A repository with no key counts as done. */
 export const shareOf = (progress: readonly LanguageProgress[] | null): number => {
@@ -198,6 +201,7 @@ export const overview = async (query: OverviewQuery, options: { now?: Date } = {
       id: row.id,
       owner: row.owner,
       name: row.name,
+      label: row.label,
       branch: row.branch,
       publishMode: row.publishMode,
       source,

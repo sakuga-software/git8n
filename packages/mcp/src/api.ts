@@ -101,10 +101,16 @@ export interface Catalogue {
   files?: Record<string, 'available' | 'partial' | 'disabled'>;
 }
 
+/** The name to show for a repository: its label, else `<owner>/<name>`. */
+export const displayNameOf = (repository: { owner: string; name: string; label?: string | null }): string =>
+  repository.label || `${repository.owner}/${repository.name}`;
+
 export interface Repository {
   id: string;
   owner: string;
   name: string;
+  /** The name the editor shows (G8N-118). Null means `<owner>/<name>`, and an older API sends none. */
+  label?: string | null;
   /** The picture of the owner on GitHub (DB-617). Null if GitHub gave none, absent from an older API. */
   avatarUrl?: string | null;
   branch: string;
@@ -127,6 +133,8 @@ export interface Repository {
 
 /** What an admin changes on a connected repository. An absent field keeps its value (DB-609). */
 export interface RepositoryChange {
+  /** Null gives back `<owner>/<name>`. */
+  label?: string | null;
   branch?: string;
   localesPath?: string;
   /** Null gives back `<localesPath>/manifest.json`. */
@@ -345,6 +353,8 @@ export interface NewRepository {
   installationId: number;
   owner: string;
   name: string;
+  /** Absent or empty means `<owner>/<name>`. */
+  label?: string | null;
   branch?: string;
   localesPath: string;
   manifestPath?: string;
@@ -581,6 +591,8 @@ export interface RepositoryOverview {
   id: string;
   owner: string;
   name: string;
+  /** Null means `<owner>/<name>`, and an older API sends none. */
+  label?: string | null;
   branch: string;
   publishMode: PublishMode;
   source: string;

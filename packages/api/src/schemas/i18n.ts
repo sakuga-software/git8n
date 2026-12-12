@@ -29,10 +29,19 @@ const noClimbing = (value: string) => value.split('/').every((segment) => segmen
  * check on its length and reaches a `text[]` column as a string. That fails as
  * a server error, not as the bad request it is.
  */
+/** The name the editor shows. An empty one is no name: the editor then shows `<owner>/<name>`. */
+const labelField = z
+  .string()
+  .trim()
+  .max(100, 'A name holds 100 characters at most')
+  .nullable()
+  .transform((value) => (value === null || value === '' ? null : value));
+
 export const newRepositorySchema = z.object({
   installationId: z.coerce.number().int().positive(),
   owner: z.string().min(1),
   name: z.string().min(1),
+  label: labelField.optional(),
   branch: z.string().min(1).refine(noClimbing, 'A branch cannot hold . or ..').optional(),
   /**
    * A path that holds `..` leaves the repository. `fetch` resolves it before
@@ -77,6 +86,7 @@ const templateField = (kind: TemplateKind) =>
  */
 export const repositoryChangeSchema = z
   .object({
+    label: labelField.optional(),
     branch: newRepositorySchema.shape.branch,
     localesPath: newRepositorySchema.shape.localesPath.optional(),
     manifestPath: newRepositorySchema.shape.manifestPath.unwrap().nullable().optional(),

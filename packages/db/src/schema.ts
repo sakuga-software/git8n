@@ -203,6 +203,11 @@ export const i18nRepositories = pgTable(
     installationId: bigint('installation_id', { mode: 'number' }).notNull(),
     owner: text('owner').notNull(),
     name: text('name').notNull(),
+    /**
+     * The name the editor shows, for example the one application of a monorepo
+     * that this row translates. Null means `<owner>/<name>`.
+     */
+    label: text('label'),
     branch: text('branch').notNull().default('main'),
     /** Where the locale directories live: `<path>/<language>/<file>.json`. */
     localesPath: text('locales_path').notNull(),
