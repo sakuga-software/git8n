@@ -1619,11 +1619,12 @@ describe('PATCH /i18n/repositories/:id', () => {
     expect(await organizationName()).toBe('acme/acme-app');
   });
 
-  it('refuses a name longer than 100 characters', async () => {
+  it('refuses a name longer than 100 characters, and counts it without the spaces around it', async () => {
     const repoRow = await repository();
     const admin = await signedInAdmin();
 
     expect((await patch(repoRow.id, admin.headers, { label: 'x'.repeat(101) })).status).toBe(400);
+    expect((await patch(repoRow.id, admin.headers, { label: ` ${'x'.repeat(100)} ` })).status).toBe(200);
   });
 
   it('lists the formats beside the repository', async () => {

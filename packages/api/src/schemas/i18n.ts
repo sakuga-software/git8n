@@ -32,9 +32,10 @@ const noClimbing = (value: string) => value.split('/').every((segment) => segmen
 /** The name the editor shows. An empty one is no name: the editor then shows `<owner>/<name>`. */
 const labelField = z
   .string()
+  .trim()
   .max(100, 'A name holds 100 characters at most')
   .nullable()
-  .transform((value) => (value === null || value.trim() === '' ? null : value.trim()));
+  .transform((value) => (value === null || value === '' ? null : value));
 
 export const newRepositorySchema = z.object({
   installationId: z.coerce.number().int().positive(),
