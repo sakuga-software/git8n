@@ -6,6 +6,7 @@ import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router';
 import {
+  displayNameOf,
   catalogueStream as readCatalogueStream,
   createKeys,
   keepTranslations,
@@ -636,7 +637,7 @@ function Editor({
     return (
       <Blocked icon={<Lock size={18} />}>
         <span className="border-line-strong rounded-md border px-3 py-1.5 font-mono text-xs">
-          {repository.owner}/{repository.name}
+          {displayNameOf(repository)}
         </span>
         <p className="text-sm leading-normal">Ce compte n'a aucune langue ouverte sur ce dépôt.</p>
       </Blocked>
@@ -951,7 +952,7 @@ function Editor({
                   value={repository.id}
                   items={repositories.value.map((row) => ({
                     value: row.id,
-                    label: row.name,
+                    label: row.label || row.name,
                     icon: <OwnerAvatar owner={row.owner} src={row.avatarUrl} />,
                   }))}
                   onChange={(next) => next !== repository.id && mayLeave(changed.length) && openRepository(next)}
@@ -973,7 +974,7 @@ function Editor({
                   className="inline-flex items-center gap-2 text-[13px] font-medium no-underline"
                 >
                   <OwnerAvatar owner={repository.owner} src={repository.avatarUrl} />
-                  {repository.name}
+                  {repository.label || repository.name}
                 </Outside>
               )}
             </span>

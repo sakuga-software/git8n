@@ -71,6 +71,13 @@
       "when": 1793732792181,
       "tag": "0009_token_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797086782339,
+      "tag": "0010_repository_label",
+      "breakpoints": true
     }
   ]
 }

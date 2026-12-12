@@ -4,6 +4,7 @@ import { Table } from '@heroui/react/table';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
+  displayNameOf,
   overview,
   progress,
   rightsOf,
@@ -323,9 +324,10 @@ function Repositories() {
                           viewTransition
                           className="text-ink hover:text-signal text-sm font-medium no-underline"
                         >
-                          {row.owner}/{row.name}
+                          {displayNameOf(row)}
                         </Link>
                         <span className="text-muted font-mono text-xs">
+                          {row.label && `${row.owner}/${row.name} · `}
                           {row.branch} · source {row.source}
                         </span>
                       </span>

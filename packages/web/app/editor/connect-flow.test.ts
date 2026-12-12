@@ -46,6 +46,7 @@ describe('languagesOf', () => {
 });
 
 const form = (fields: Partial<ConnectForm> = {}): ConnectForm => ({
+  label: '',
   branch: 'main',
   localesPath: 'src/locales',
   manifestPath: '',
@@ -56,6 +57,11 @@ const form = (fields: Partial<ConnectForm> = {}): ConnectForm => ({
 describe('problemsOf', () => {
   it('finds nothing wrong in a complete form', () => {
     expect(problemsOf(form())).toEqual({});
+  });
+
+  it('refuses a name longer than the API takes', () => {
+    expect(problemsOf(form({ label: 'x'.repeat(100) }))).toEqual({});
+    expect(problemsOf(form({ label: 'x'.repeat(101) }))).toHaveProperty('label');
   });
 
   it('names each field that is empty', () => {
@@ -99,6 +105,11 @@ describe('bodyOf', () => {
 
   it('sends the manifest that was typed', () => {
     expect(bodyOf(choice, form({ manifestPath: 'i18n.json' }))).toMatchObject({ manifestPath: 'i18n.json' });
+  });
+
+  it('sends the name that was typed, trimmed, and no name for an empty field (G8N-118)', () => {
+    expect(bodyOf(choice, form({ label: '  Shop — web ' }))).toMatchObject({ label: 'Shop — web' });
+    expect(bodyOf(choice, form({ label: ' ' }))).not.toHaveProperty('label');
   });
 
   it('sends the mode of publication that was chosen', () => {

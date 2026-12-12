@@ -71,6 +71,15 @@ describe('changeOf', () => {
     });
   });
 
+  it('sends the name trimmed, and null for an emptied name (G8N-118)', () => {
+    expect(changeOf(before, { ...before, label: ' Shop — web ' })).toEqual({ label: 'Shop — web' });
+
+    const named = formOf({ ...repository, label: 'Shop — web' });
+
+    expect(named.label).toBe('Shop — web');
+    expect(changeOf(named, { ...named, label: '  ' })).toEqual({ label: null });
+  });
+
   it('sends the languages in their new order', () => {
     expect(changeOf(before, { ...before, languages: 'en, fr, de' })).toEqual({ languages: ['en', 'fr', 'de'] });
   });

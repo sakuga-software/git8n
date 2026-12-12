@@ -10,7 +10,14 @@ import {
 } from '@git8n/mcp/api';
 import { api } from '~/utils/api';
 import { Branch, Github, Info, Plus, Wrench } from './icons';
-import { bodyOf, problemsOf, type ConnectField, type ConnectForm, type RepositoryChoice } from './connect-flow';
+import {
+  bodyOf,
+  LABEL_MAX,
+  problemsOf,
+  type ConnectField,
+  type ConnectForm,
+  type RepositoryChoice,
+} from './connect-flow';
 import { RepositoryPicker, useReachable } from './repository-picker';
 import { Blocked, Failure, Loading } from './states';
 import { Busy } from './ui';
@@ -165,10 +172,11 @@ function InstallLink({ href, children }: { href: string; children: React.ReactNo
   );
 }
 
-const EMPTY_FORM: ConnectForm = { branch: '', localesPath: '', manifestPath: '', languages: '' };
+const EMPTY_FORM: ConnectForm = { label: '', branch: '', localesPath: '', manifestPath: '', languages: '' };
 
 /** The form, filled from a detection. A field the admin typed in keeps what was typed. */
 const filledFrom = (detection: Detection, before: ConnectForm, typed: ReadonlySet<ConnectField>): ConnectForm => ({
+  label: before.label,
   branch: typed.has('branch') ? before.branch : detection.branch,
   localesPath: typed.has('localesPath') ? before.localesPath : (detection.localesPath ?? ''),
   manifestPath: typed.has('manifestPath') ? before.manifestPath : (detection.manifestPath ?? ''),
@@ -316,6 +324,24 @@ function RepositoryForm({
               GitHub n'a pas listé tout le dépôt, qui est très grand : un dossier profond peut manquer à la liste.
             </Notice>
           )}
+
+          <Field
+            id="connect-label"
+            label="Nom"
+            hint={`Facultatif. Vide : ${choice.owner}/${choice.name}. Utile pour une application d'un monorepo.`}
+            problem={shown.label}
+          >
+            <Input
+              id="connect-label"
+              value={form.label}
+              onChange={set('label')}
+              placeholder={`${choice.owner}/${choice.name}`}
+              maxLength={LABEL_MAX}
+              aria-invalid={shown.label !== undefined}
+              aria-describedby="connect-label-problem"
+              className="h-9 text-[13px]"
+            />
+          </Field>
 
           <Field
             id="connect-branch"

@@ -11,6 +11,8 @@ import {
 import type { PublishMode, Repository, RepositoryChange } from '@git8n/mcp/api';
 import { languagesOf, problemsOf as placeProblemsOf } from '../editor/connect-flow';
 
+export { LABEL_MAX } from '../editor/connect-flow';
+
 /**
  * The rules of the settings of a repository (DB-609), with no React, so a
  * test reads them directly.
@@ -26,6 +28,8 @@ export const TEMPLATE_FIELD = {
 
 /** The fields of the page, as typed. An empty template is the default one. */
 export interface SettingsForm {
+  /** Empty: the editor shows `<owner>/<name>`. */
+  label: string;
   branch: string;
   localesPath: string;
   manifestPath: string;
@@ -40,6 +44,7 @@ export interface SettingsForm {
 export type SettingsField = keyof SettingsForm;
 
 export const formOf = (repository: Repository): SettingsForm => ({
+  label: repository.label ?? '',
   branch: repository.branch,
   localesPath: repository.localesPath,
   manifestPath: repository.manifestPath ?? '',
@@ -102,6 +107,9 @@ export const variablesOf = (kind: TemplateKind): readonly string[] => TEMPLATE_V
  */
 export const changeOf = (before: SettingsForm, after: SettingsForm): RepositoryChange => {
   const change: RepositoryChange = {};
+  const label = after.label.trim();
+
+  if (label !== before.label) change.label = label === '' ? null : label;
 
   if (after.branch.trim() !== before.branch) change.branch = after.branch.trim();
 
@@ -135,14 +143,15 @@ export const fieldOfIssue = (field: string): SettingsField | null => {
   if (kind) return kind;
 
   return (
-    (['branch', 'localesPath', 'manifestPath', 'languages', 'publishMode'] as const).find((name) => name === field) ??
-    null
+    (['label', 'branch', 'localesPath', 'manifestPath', 'languages', 'publishMode'] as const).find(
+      (name) => name === field,
+    ) ?? null
   );
 };
 
 /** The sections of the page, in the order of the tabs. The first one opens by default. */
 export const SETTINGS_SECTIONS = [
-  { id: 'repository', title: 'Dépôt', fields: ['branch', 'localesPath', 'manifestPath', 'languages'] },
+  { id: 'repository', title: 'Dépôt', fields: ['label', 'branch', 'localesPath', 'manifestPath', 'languages'] },
   { id: 'publication', title: 'Publication', fields: ['publishMode'] },
   {
     id: 'messages',

@@ -33,6 +33,10 @@ export const languagesOf = (repository: I18nRepository): Languages => ({
   targets: repository.languages.slice(1),
 });
 
+/** The name the editor shows for a repository: its label, else `<owner>/<name>`. */
+export const displayNameOf = (repository: Pick<I18nRepository, 'owner' | 'name' | 'label'>): string =>
+  repository.label ?? `${repository.owner}/${repository.name}`;
+
 export const listRepositories = async (): Promise<I18nRepository[]> =>
   db().select().from(i18nRepositories).orderBy(i18nRepositories.owner, i18nRepositories.name);
 
@@ -77,7 +81,9 @@ export const repositoryOrReason = async (id: string | undefined): Promise<I18nRe
     );
   }
 
-  const known = rows.map((row) => `${row.id} (${row.owner}/${row.name})`).join(', ');
+  const known = rows
+    .map((row) => `${row.id} (${row.label ? `${row.label}, ` : ''}${row.owner}/${row.name})`)
+    .join(', ');
 
   if (!id) {
     throw new UnknownRepositoryError(`Name the repository to read, with ?repository=. Known: ${known}`);
@@ -94,6 +100,8 @@ export interface NewRepository {
   installationId: number;
   owner: string;
   name: string;
+  /** Null or absent means `<owner>/<name>`. */
+  label?: string | null;
   branch?: string;
   localesPath: string;
   manifestPath?: string;
@@ -166,7 +174,7 @@ export const addRepository = async (input: NewRepository, creatorId: string): Pr
 
   const id = newId();
   const organization = await auth().api.createOrganization({
-    body: { name: `${input.owner}/${input.name}`, slug: id, userId: creatorId },
+    body: { name: displayNameOf({ ...input, label: input.label ?? null }), slug: id, userId: creatorId },
   });
 
   try {
@@ -178,6 +186,7 @@ export const addRepository = async (input: NewRepository, creatorId: string): Pr
         installationId: input.installationId,
         owner: input.owner,
         name: input.name,
+        label: input.label ?? null,
         branch: input.branch || 'main',
         // A path that ends in a slash would double in a URL.
         localesPath: withoutTrailingSlashes(input.localesPath),
@@ -197,6 +206,8 @@ export const addRepository = async (input: NewRepository, creatorId: string): Pr
 
 /** What an admin changes on a connected repository. An absent field keeps its value (DB-609). */
 export interface RepositoryChange {
+  /** Null gives back `<owner>/<name>`. */
+  label?: string | null;
   branch?: string;
   localesPath?: string;
   /** Null gives back `<localesPath>/manifest.json`. */
@@ -292,7 +303,18 @@ export const updateRepository = async (id: string, change: RepositoryChange): Pr
 
   await ensureOnGithub(row, next);
 
-  const [changed] = await db().update(i18nRepositories).set(set).where(eq(i18nRepositories.id, id)).returning();
+  const changed = await db().transaction(async (tx) => {
+    const [updated] = await tx.update(i18nRepositories).set(set).where(eq(i18nRepositories.id, id)).returning();
+
+    if (change.label !== undefined) {
+      await tx
+        .update(organizations)
+        .set({ name: displayNameOf(updated) })
+        .where(eq(organizations.id, updated.organizationId));
+    }
+
+    return updated;
+  });
 
   forgetRepository(id);
 
