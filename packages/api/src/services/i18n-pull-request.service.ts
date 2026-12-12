@@ -14,7 +14,9 @@ import { createCache } from '@/utils/cache';
  */
 
 /** The branch the publications of a protected repository go to. */
-export const PUBLISH_BRANCH = 'i18n/publish';
+/** The branch of the publications of a row: `<branchPrefix>/publish` (G8N-119). */
+export const publishBranchOf = (repository: Pick<I18nRepository, 'branchPrefix'>): string =>
+  `${repository.branchPrefix}/publish`;
 
 /**
  * The installation does not grant what the mode needs.
@@ -39,7 +41,7 @@ export class MissingPermissionError extends Error {
 export class PublishConflictError extends Error {
   constructor(repository: I18nRepository, cause: unknown) {
     super(
-      `${PUBLISH_BRANCH} and ${repository.branch} of ${repository.owner}/${repository.name} changed the same lines. ` +
+      `${publishBranchOf(repository)} and ${repository.branch} of ${repository.owner}/${repository.name} changed the same lines. ` +
         'Resolve the conflict of the pull request on GitHub, or close it, then publish again.',
       { cause },
     );
@@ -100,7 +102,7 @@ const repoPath = (repository: I18nRepository) => `/repos/${insideRepository(repo
 
 const pullsOf = (repository: I18nRepository, token: string, state: 'open' | 'all') =>
   ask<GithubPull[]>(
-    `${repoPath(repository)}/pulls?head=${encodeURIComponent(`${repository.owner}:${PUBLISH_BRANCH}`)}` +
+    `${repoPath(repository)}/pulls?head=${encodeURIComponent(`${repository.owner}:${publishBranchOf(repository)}`)}` +
       `&base=${encodeURIComponent(repository.branch)}&state=${state}&sort=created&direction=desc&per_page=1`,
     token,
   ).catch((error: unknown) => {
@@ -234,7 +236,7 @@ export const describePull = (
  */
 export const ensurePull = async (repository: I18nRepository, token: string): Promise<PublishPull> => {
   const compared = await ask<{ commits: Array<{ commit: { message: string } }> }>(
-    `${repoPath(repository)}/compare/${insideRepository(repository.branch)}...${insideRepository(PUBLISH_BRANCH)}`,
+    `${repoPath(repository)}/compare/${insideRepository(repository.branch)}...${insideRepository(publishBranchOf(repository))}`,
     token,
   );
   const { title, body } = describePull(
@@ -249,7 +251,7 @@ export const ensurePull = async (repository: I18nRepository, token: string): Pro
       : await ask<GithubPull>(`${repoPath(repository)}/pulls`, token, 'POST', {
           title,
           body,
-          head: PUBLISH_BRANCH,
+          head: publishBranchOf(repository),
           base: repository.branch,
         });
 
@@ -274,9 +276,9 @@ export const ensurePull = async (repository: I18nRepository, token: string): Pro
 export const mergeBaseInto = async (repository: I18nRepository, token: string, head: string): Promise<string> => {
   try {
     const merged = await ask<{ sha?: string } | null>(`${repoPath(repository)}/merges`, token, 'POST', {
-      base: PUBLISH_BRANCH,
+      base: publishBranchOf(repository),
       head: repository.branch,
-      commit_message: `Merge ${repository.branch} into ${PUBLISH_BRANCH}`,
+      commit_message: `Merge ${repository.branch} into ${publishBranchOf(repository)}`,
     });
 
     return merged?.sha ?? head;

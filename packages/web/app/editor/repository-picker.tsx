@@ -99,15 +99,13 @@ interface Props {
   reachable: Reachable;
   picked: RepositoryChoice | null;
   onPick: (choice: RepositoryChoice) => void;
-  /** A connected repository opens rather than being picked again. */
-  onOpen: (repositoryId: string) => void;
 }
 
 /**
  * The searchable select of step 1: `owner/name`, a badge for a private
  * repository, and the account of its installation.
  */
-export function RepositoryPicker({ reachable, picked, onPick, onOpen }: Props) {
+export function RepositoryPicker({ reachable, picked, onPick }: Props) {
   const { listing, load, input, setInput, selectedText } = reachable;
   const loadMore = () => {
     if (listing.next !== null && listing.status === 'idle') void load(listing.query, listing.next);
@@ -129,8 +127,7 @@ export function RepositoryPicker({ reachable, picked, onPick, onOpen }: Props) {
 
         selectedText.current = `${choice.owner}/${choice.name}`;
 
-        if (choice.connectedId) onOpen(choice.connectedId);
-        else onPick(choice);
+        onPick(choice);
       }}
       allowsEmptyCollection
       menuTrigger="focus"
@@ -176,7 +173,7 @@ export function RepositoryPicker({ reachable, picked, onPick, onOpen }: Props) {
                   )}
                 </span>
                 <span className="text-muted text-xs whitespace-nowrap">
-                  {[row.connectedId ? 'Déjà branché' : row.account, pushedAgo(row.pushedAt, Date.now())]
+                  {[connectedText(row.connected.length) ?? row.account, pushedAgo(row.pushedAt, Date.now())]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
@@ -224,3 +221,10 @@ export function RepositoryPicker({ reachable, picked, onPick, onOpen }: Props) {
     </ComboBox>
   );
 }
+
+/** How many folders of the repository the editor translates already, or null for none. */
+const connectedText = (count: number): string | null => {
+  if (count === 0) return null;
+
+  return count === 1 ? 'Déjà branché' : `${count} dossiers branchés`;
+};

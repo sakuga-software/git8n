@@ -371,7 +371,7 @@ function SettingsOf({
         />
         <span className="text-muted text-xs">
           {form.publishMode === 'pull_request'
-            ? `Une publication ouvre la PR i18n/publish vers ${form.branch.trim() || 'la branche'}, ou la complète. Il faut que l'App ait la permission « Pull requests ».`
+            ? `Une publication ouvre la PR ${repository.branchPrefix ?? 'i18n'}/publish vers ${form.branch.trim() || 'la branche'}, ou la complète. Il faut que l'App ait la permission « Pull requests ».`
             : `Une publication est un commit sur ${form.branch.trim() || 'la branche'}. Choisissez pull request si la branche est protégée.`}
         </span>
       </div>

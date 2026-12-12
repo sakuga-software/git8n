@@ -12,6 +12,7 @@ import { api } from '~/utils/api';
 import { Branch, Github, Info, Plus, Wrench } from './icons';
 import {
   bodyOf,
+  connectedFolderOf,
   LABEL_MAX,
   problemsOf,
   type ConnectField,
@@ -119,7 +120,7 @@ export function ConnectRepository({ installUrl, connected, justInstalled, onConn
       {header}
       <Step number={1} title="Choisir le dépôt">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <RepositoryPicker reachable={reachable} picked={picked} onPick={setPicked} onOpen={onConnected} />
+          <RepositoryPicker reachable={reachable} picked={picked} onPick={setPicked} />
           <a href={installUrl} className="text-signal text-[13px] whitespace-nowrap hover:underline">
             Installer sur d'autres dépôts
           </a>
@@ -216,6 +217,14 @@ function RepositoryForm({
 
       if (mine !== turn.current) return;
 
+      // A monorepo connected already: the folder to offer is one that no row translates yet (G8N-119).
+      const free = found.candidates.find((candidate) => !connectedFolderOf(choice, candidate.path));
+
+      if (!query.localesPath && found.localesPath && connectedFolderOf(choice, found.localesPath) && free) {
+        void detect({ ...query, localesPath: free.path });
+        return;
+      }
+
       setDetection(found);
       setForm((before) => filledFrom(found, before, typed.current));
       if (!modeChosen.current && found.requiresPullRequest != null) {
@@ -291,6 +300,25 @@ function RepositoryForm({
           aria-label={`Réglages de ${choice.owner}/${choice.name}`}
           className="flex flex-col gap-4"
         >
+          {choice.connected.length > 0 && (
+            <Notice>
+              <span className="flex flex-col gap-2">
+                <span>
+                  L'éditeur traduit déjà {choice.connected.length === 1 ? 'ce dossier' : 'ces dossiers'} du dépôt.
+                  Choisissez un autre dossier pour traduire une autre application du monorepo.
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {choice.connected.map((row) => (
+                    <Button key={row.id} size="sm" variant="outline" onPress={() => onConnected(row.id)}>
+                      {row.label ? `${row.label} · ` : ''}
+                      <span className="font-mono text-xs">{row.localesPath}</span>
+                    </Button>
+                  ))}
+                </span>
+              </span>
+            </Notice>
+          )}
+
           {detection && detection.candidates.length > 0 && (
             <div className="flex flex-col gap-2">
               <span className="text-muted text-xs font-medium">Dossiers de langues trouvés</span>
@@ -306,6 +334,7 @@ function RepositoryForm({
                     className="font-mono text-xs"
                   >
                     {candidate.path} · {candidate.languages.join(', ')}
+                    {connectedFolderOf(choice, candidate.path) && ' · déjà branché'}
                   </Button>
                 ))}
               </div>
@@ -449,7 +478,7 @@ function RepositoryForm({
           {already && (
             <Notice>
               <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                Ce dépôt était déjà branché : rien n'a changé.
+                Ce dossier était déjà branché : rien n'a changé.
                 <Button size="sm" variant="outline" onPress={() => onConnected(already.id)}>
                   Ouvrir son tableau
                 </Button>

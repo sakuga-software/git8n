@@ -114,6 +114,11 @@ export interface Repository {
   /** The picture of the owner on GitHub (DB-617). Null if GitHub gave none, absent from an older API. */
   avatarUrl?: string | null;
   branch: string;
+  /**
+   * The start of the branches of the proposals, `<branchPrefix>/<language>` (G8N-119).
+   * One GitHub repository can hold several rows, each with its own prefix. Absent from an older API, which uses `i18n`.
+   */
+  branchPrefix?: string;
   localesPath: string;
   /** From the root of the repository. Absent from an API older than DB-571. */
   manifestPath?: string;
@@ -594,6 +599,8 @@ export interface RepositoryOverview {
   /** Null means `<owner>/<name>`, and an older API sends none. */
   label?: string | null;
   branch: string;
+  /** Absent from an API older than G8N-119. */
+  localesPath?: string;
   publishMode: PublishMode;
   source: string;
   targets: string[];

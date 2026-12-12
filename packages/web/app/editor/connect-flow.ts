@@ -25,7 +25,10 @@ export const setupReturnOf = (search: string): SetupReturn => {
   };
 };
 
-/** One repository that an installation reaches, and the row of the editor that holds it, if one does. */
+/** A row of the editor that translates one folder of a repository. */
+export type ConnectedFolder = Pick<Repository, 'id' | 'localesPath' | 'label'>;
+
+/** One repository that an installation reaches, and the rows of the editor that translate it. */
 export interface RepositoryChoice {
   installationId: number;
   account: string;
@@ -34,8 +37,12 @@ export interface RepositoryChoice {
   private: boolean;
   /** The last push to the repository (DB-653). The list comes sorted by it. */
   pushedAt?: string | null;
-  /** The id of the row when the repository is connected already. */
-  connectedId: string | null;
+  /**
+   * The rows of the editor on this repository, one for each folder of locales.
+   * A monorepo can hold several (G8N-119), so a connected repository can still
+   * take another folder.
+   */
+  connected: ConnectedFolder[];
 }
 
 /** The key of a repository in the picker: `owner/name`, which GitHub compares whatever its case. */
@@ -72,14 +79,19 @@ export const keyOf = (repository: Pick<RepositoryChoice, 'owner' | 'name'>): str
  */
 export const withPage = (
   before: readonly RepositoryChoice[],
-  page: readonly Omit<RepositoryChoice, 'connectedId'>[],
-  connected: readonly Pick<Repository, 'id' | 'owner' | 'name'>[],
+  page: readonly Omit<RepositoryChoice, 'connected'>[],
+  connected: readonly Pick<Repository, 'id' | 'owner' | 'name' | 'localesPath' | 'label'>[],
 ): RepositoryChoice[] => {
-  const rowOf = new Map(connected.map((row) => [keyOf(row), row.id]));
+  const rowsOf = new Map<string, ConnectedFolder[]>();
+
+  for (const { id, localesPath, label, ...row } of connected) {
+    rowsOf.set(keyOf(row), [...(rowsOf.get(keyOf(row)) ?? []), { id, localesPath, label }]);
+  }
+
   const seen = new Set(before.map(keyOf));
   const added = page
     .filter((row) => !seen.has(keyOf(row)) && seen.add(keyOf(row)))
-    .map((row) => ({ ...row, connectedId: rowOf.get(keyOf(row)) ?? null }));
+    .map((row) => ({ ...row, connected: rowsOf.get(keyOf(row)) ?? [] }));
 
   return [...before, ...added];
 };
@@ -148,6 +160,10 @@ export const problemsOf = (form: ConnectForm): Partial<Record<ConnectField, stri
 
   return problems;
 };
+
+/** The row that already translates this folder, if one does: connecting it again opens that row. */
+export const connectedFolderOf = (choice: RepositoryChoice, localesPath: string): ConnectedFolder | null =>
+  choice.connected.find((row) => row.localesPath === localesPath.trim().replace(/\/+$/, '')) ?? null;
 
 /** The body of `POST /i18n/repositories`. A manifest left empty is the one beside the languages. */
 export const bodyOf = (choice: RepositoryChoice, form: ConnectForm, publishMode: PublishMode = 'commit') => {

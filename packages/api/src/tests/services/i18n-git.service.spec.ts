@@ -37,6 +37,7 @@ const repository: I18nRepository = {
   owner: 'acme',
   name: 'acme-app',
   label: null,
+  branchPrefix: 'i18n',
   branch: 'main',
   localesPath: LOCALES,
   manifestPath: null,
@@ -113,6 +114,39 @@ describe('proposing', () => {
     expect(repo.refs.get('i18n/en')).toBe(proposal.commit);
     expect(parsed(repo, proposal.commit, `${LOCALES}/en/common.json`)).toEqual({ hello: 'Hi', bye: 'Goodbye' });
     expect(parsed(repo, proposal.commit, `${LOCALES}/en/admin.json`)).toEqual({ title: 'Title' });
+  });
+
+  /** Two applications of one monorepo each propose on their own branch (G8N-119). */
+  it('proposes on the branches of its own row, and the other row of the repository sees none of it', async () => {
+    const admin: I18nRepository = {
+      ...repository,
+      id: 'repo-2',
+      localesPath: 'apps/admin/locales',
+      branchPrefix: 'i18n-admin',
+      organizationId: 'organization-2',
+    };
+
+    start({
+      [`${LOCALES}/fr/common.json`]: { hello: 'Bonjour' },
+      [`${LOCALES}/en/common.json`]: {},
+      'apps/admin/locales/fr/common.json': { title: 'Titre' },
+      'apps/admin/locales/en/common.json': {},
+    });
+
+    const proposal = await propose(
+      admin,
+      'en',
+      [{ file: 'common', key: 'title', value: 'Title' }],
+      translator,
+      readCommit(),
+    );
+
+    expect(proposal.branch).toBe('i18n-admin/en');
+    expect(repo.refs.get('i18n-admin/en')).toBe(proposal.commit);
+    expect(repo.refs.has('i18n/en')).toBe(false);
+    expect(parsed(repo, proposal.commit, 'apps/admin/locales/en/common.json')).toEqual({ title: 'Title' });
+    expect(await waiting(admin, 'en')).toHaveLength(1);
+    expect(await waiting(repository, 'en')).toEqual([]);
   });
 
   /** The base branch is what a reviewer publishes onto. A proposal never touches it. */
@@ -917,7 +951,7 @@ describe('what is waiting on a branch', () => {
   });
 
   it('names the branch of a language the same way everywhere', () => {
-    expect(branchOf('pt-BR')).toBe('i18n/pt-BR');
+    expect(branchOf(repository, 'pt-BR')).toBe('i18n/pt-BR');
   });
 });
 
@@ -960,7 +994,7 @@ describe('creating keys in the source', () => {
     });
     expect(parsed(repo, commit.sha, `${LOCALES}/fr/admin.json`)).toEqual({ analysis: { title: 'Analyse' } });
     expect(parsed(repo, commit.sha, `${LOCALES}/en/common.json`)).toEqual({ hello: 'Hello' });
-    expect(repo.refs.has(branchOf('fr'))).toBe(false);
+    expect(repo.refs.has(branchOf(repository, 'fr'))).toBe(false);
   });
 
   /** To change a source text is to change what every translation of it answers. */

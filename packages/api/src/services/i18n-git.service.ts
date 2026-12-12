@@ -18,7 +18,7 @@ import {
   lastPullOf,
   mergeBaseInto,
   openPullOf,
-  PUBLISH_BRANCH,
+  publishBranchOf,
   publicationMessage,
   publishToken,
   type PublishPull,
@@ -36,7 +36,8 @@ export { UnwritableKeyError } from '@/services/locale-file';
  * A proposal is a commit on the branch of its language, `i18n/<language>`. A
  * publication is a commit on the branch of the repository. A repository whose
  * base branch requires a pull request publishes on `i18n/publish` instead, and
- * one pull request carries it (DB-606).
+ * one pull request carries it (DB-606). A second row of one GitHub repository
+ * uses its own prefix in place of `i18n` (G8N-119).
  *
  * One batch is one commit, not one per key. The contents API writes one file
  * per commit, so a batch of three hundred keys would be three hundred commits.
@@ -44,8 +45,9 @@ export { UnwritableKeyError } from '@/services/locale-file';
  * module uses.
  */
 
-/** The branch a language is proposed on. */
-export const branchOf = (language: string): string => `i18n/${language}`;
+/** The branch a language is proposed on: `<branchPrefix>/<language>` (G8N-119). */
+export const branchOf = (repository: Pick<I18nRepository, 'branchPrefix'>, language: string): string =>
+  `${repository.branchPrefix}/${language}`;
 
 /** How long the proposals of a language are held. */
 const WAITING_MS = 60 * 1000;
@@ -271,19 +273,19 @@ const publishTarget = async (repository: I18nRepository, token: string, base: st
     return { branch: repository.branch, parent: base, expected: base, force: false };
   }
 
-  const head = await headOf(repository, token, PUBLISH_BRANCH);
+  const head = await headOf(repository, token, publishBranchOf(repository));
 
-  if (!head) return { branch: PUBLISH_BRANCH, parent: base, expected: null, force: false };
+  if (!head) return { branch: publishBranchOf(repository), parent: base, expected: null, force: false };
 
   if (!(await openPullOf(repository, token))) {
-    return { branch: PUBLISH_BRANCH, parent: base, expected: head, force: true };
+    return { branch: publishBranchOf(repository), parent: base, expected: head, force: true };
   }
 
   const parent = (await isAncestor(repository, token, base, head))
     ? head
     : await mergeBaseInto(repository, token, head);
 
-  return { branch: PUBLISH_BRANCH, parent, expected: parent, force: false };
+  return { branch: publishBranchOf(repository), parent, expected: parent, force: false };
 };
 
 /** What a proposal ended as. */
@@ -361,7 +363,7 @@ export const propose = async (
     );
   }
 
-  const branch = branchOf(language);
+  const branch = branchOf(repository, language);
   const head = await headOf(repository, token, branch);
   // A proposal is written on top of what the branch holds, or on the base
   // branch when there is none yet. The batch is read against the base, which
@@ -494,7 +496,7 @@ const readAtOf = (message: string): string => message.match(new RegExp(`^${READ_
  */
 export const waiting = async (repository: I18nRepository, language: string): Promise<WaitingBatch[]> => {
   const token = await writeToken(repository);
-  const branch = branchOf(language);
+  const branch = branchOf(repository, language);
   const answer = await ask<{
     commits: Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>;
   }>(
@@ -565,7 +567,7 @@ export const proposedKeys = async (repository: I18nRepository, language: string)
 
   const token =
     repository.publishMode === 'pull_request' ? await publishToken(repository) : await writeToken(repository);
-  const branch = branchOf(language);
+  const branch = branchOf(repository, language);
   const compared = await ask<{
     merge_base_commit: { sha: string };
     commits: Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>;
@@ -649,7 +651,7 @@ export const proposedKeys = async (repository: I18nRepository, language: string)
   // reviewer. Listed here, it would be approved and published a second time.
   const pending =
     repository.publishMode === 'pull_request' && (await openPullOf(repository, token))
-      ? await headOf(repository, token, PUBLISH_BRANCH)
+      ? await headOf(repository, token, publishBranchOf(repository))
       : null;
   const pendingFiles = pending ? await filesOf(repository, token, language, pending, { absentIsEmpty: true }) : null;
   const sourceFiles = await filesOf(repository, token, source, base);
@@ -787,7 +789,7 @@ export const publish = async (
     if (!base) throw new GithubError(`${repository.branch} is not a branch of this repository`, 404);
 
     const target = await publishTarget(repository, token, base);
-    const branch = branchOf(language);
+    const branch = branchOf(repository, language);
     const head = await headOf(repository, token, branch);
 
     if (!head) throw new GithubError(`${branch} holds no proposal to publish`, 404);

@@ -209,6 +209,16 @@ export const i18nRepositories = pgTable(
      */
     label: text('label'),
     branch: text('branch').notNull().default('main'),
+    /**
+     * The start of the branches the editor writes: `<prefix>/<language>` for
+     * the proposals, `<prefix>/publish` for the publications (G8N-119).
+     *
+     * One GitHub repository can hold several rows, one for each application of
+     * a monorepo. Each row must have its own branches. Otherwise the proposals
+     * of one application show in the list of the other, and both share one
+     * pull request. The first row of a repository keeps `i18n`.
+     */
+    branchPrefix: text('branch_prefix').notNull().default('i18n'),
     /** Where the locale directories live: `<path>/<language>/<file>.json`. */
     localesPath: text('locales_path').notNull(),
     /**
@@ -239,9 +249,21 @@ export const i18nRepositories = pgTable(
       .references(() => organizations.id, { onDelete: 'restrict' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  // One row per repository: two would each answer for it, with a branch of
-  // their own, and nothing would say which one the editor reads.
-  (table) => [uniqueIndex('i18n_repositories_owner_name_idx').on(table.owner, table.name)],
+  // One row per folder of locales (G8N-119). Two rows on one folder would each
+  // answer for it, and nothing would say which one the editor reads. GitHub
+  // does not count case in an owner or a name, so the indexes do not either.
+  (table) => [
+    uniqueIndex('i18n_repositories_owner_name_locales_idx').on(
+      sql`lower(${table.owner})`,
+      sql`lower(${table.name})`,
+      table.localesPath,
+    ),
+    uniqueIndex('i18n_repositories_owner_name_prefix_idx').on(
+      sql`lower(${table.owner})`,
+      sql`lower(${table.name})`,
+      table.branchPrefix,
+    ),
+  ],
 );
 
 /**
