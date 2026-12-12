@@ -34,8 +34,9 @@ text can hold, and the formats that git8n does not read.
 The manifest says what each language does with each file, and which keys a
 language leaves empty on purpose. It sits beside the directories of the
 languages, and it is optional: **a file or a language that the manifest does
-not name is `available`**, so a repository with no manifest reads as if every
-language used every file.
+not name is `available`**, so a set of locales with no manifest reads as if
+every language used every file. One manifest belongs to one `localesPath`, and
+it is never shared.
 
 ```json
 {
