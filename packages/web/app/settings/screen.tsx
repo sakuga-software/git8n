@@ -674,9 +674,11 @@ function TemplateField({
 }
 
 /**
- * What GitHub holds for the suggestions of the fields (G8N-122), read one time.
+ * What GitHub holds for the suggestions of the fields (G8N-122).
  *
- * A failed read leaves the fields without suggestions: they still take any value.
+ * It is read again after a save of the branch or of the folder: the folders
+ * and the languages to suggest depend on them. A failed read leaves the fields
+ * without suggestions: they still take any value.
  */
 function useKnown(repository: Repository, admin: boolean): Detection | null {
   const [known, setKnown] = useState<Detection | null>(null);
@@ -686,6 +688,9 @@ function useKnown(repository: Repository, admin: boolean): Detection | null {
     if (!admin || installationId === undefined) return;
 
     let live = true;
+
+    // The suggestions of the branch or folder saved before must not stay if this read fails.
+    setKnown(null);
 
     readDetection(api, { installationId, owner, name, branch, localesPath }).then(
       (found) => {
