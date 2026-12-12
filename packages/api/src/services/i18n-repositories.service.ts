@@ -289,7 +289,13 @@ export const addRepository = async (input: NewRepository, creatorId: string, att
 
     // Another call added a row of this repository between the read and the
     // insert: the same folder, or the same prefix. Read the rows again, once.
-    if (pgCodeOf(error) === '23505' && attempt === 1) return addRepository(input, creatorId, 2);
+    if (pgCodeOf(error) === '23505') {
+      if (attempt === 1) return addRepository(input, creatorId, 2);
+
+      throw new OverlappingFolderError(
+        `Other rows of ${input.owner}/${input.name} were added at the same time. Connect the folder again.`,
+      );
+    }
 
     throw error;
   }
