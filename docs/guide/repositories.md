@@ -13,7 +13,7 @@ The files of one language are in one directory, under a path that you choose:
 
 ```
 <localesPath>/
-├── manifest.json        optional, see below
+├── manifest.json        optional, see « The manifest »
 ├── fr/                  the source language
 │   ├── common.json
 │   └── checkout.json
@@ -32,6 +32,66 @@ The files of one language are in one directory, under a path that you choose:
 
 [Formats](../formats/index.md) gives the placeholders and the plurals that a
 text can hold, and the formats that git8n does not read.
+
+## The manifest
+
+The manifest says what each language does with each file, and which keys a
+language leaves empty on purpose. It sits beside the directories of the
+languages, and it is optional: **a file or a language that the manifest does
+not name is `available`**, so a repository with no manifest reads as if every
+language used every file.
+
+```json
+{
+  "files": {
+    "common": { "en": "available", "de": "partial" },
+    "legal": { "de": "disabled" }
+  },
+  "empty": {
+    "en": { "common:cart.currency": { "source": "9f2a…" } }
+  }
+}
+```
+
+### What a language does with a file
+
+| State       | The application                                | A translator | The catalogue       |
+| ----------- | ---------------------------------------------- | ------------ | ------------------- |
+| `available` | loads the file                                 | works on it  | holds its keys      |
+| `partial`   | does not load it, so its users read the source | works on it  | holds its keys      |
+| `disabled`  | has no file                                    | cannot write | leaves its keys out |
+
+`partial` is the state of a translation that is on its way: the texts are
+written and reviewed, and the application keeps showing the source until
+somebody moves the file to `available`.
+
+A write on a `disabled` file is refused.
+
+### A key left empty on purpose
+
+Some keys have no text in some languages. A unit that only France uses, a legal
+notice that one country does not need: the right translation is no text at all.
+
+`empty` holds those keys, one entry a language, keyed by `<file>:<key>`:
+
+```json
+"empty": { "en": { "common:cart.currency": { "source": "9f2a…" } } }
+```
+
+`source` is the hash of the source text at the moment the key was marked. The
+key then counts as **translated** rather than missing — but **only while its
+source stays the same**. The day the source text changes, the hash no longer
+matches, and the key comes back as a translation to review. A decision to say
+nothing is a decision about one source text, not about a key for ever.
+
+The editor writes this mark itself when a translator leaves a key empty on
+purpose, and the CLI and the MCP server take an `empty` flag for the same
+thing. You do not write the manifest by hand to mark a key.
+
+### The source language
+
+`source` names the source language of the repository. It is optional, and the
+first language of the repository row is what counts when it is absent.
 
 ## Add a repository
 
