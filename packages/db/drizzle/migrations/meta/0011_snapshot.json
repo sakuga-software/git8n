@@ -1,5 +1,5 @@
 {
-  "id": "02395ec9-4ce8-49f6-8f8e-1d8b2134b929",
+  "id": "08620f6f-174f-4426-b8f0-71419674987c",
   "prevId": "883f568a-d9de-47ae-b06f-9fab2a18a5b8",
   "version": "7",
   "dialect": "postgresql",
@@ -715,15 +715,15 @@
           "name": "i18n_repositories_owner_name_locales_idx",
           "columns": [
             {
-              "expression": "owner",
-              "isExpression": false,
+              "expression": "lower(\"owner\")",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             },
             {
-              "expression": "name",
-              "isExpression": false,
+              "expression": "lower(\"name\")",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             },
             {
@@ -742,15 +742,15 @@
           "name": "i18n_repositories_owner_name_prefix_idx",
           "columns": [
             {
-              "expression": "owner",
-              "isExpression": false,
+              "expression": "lower(\"owner\")",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             },
             {
-              "expression": "name",
-              "isExpression": false,
+              "expression": "lower(\"name\")",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             },
             {

@@ -250,10 +250,19 @@ export const i18nRepositories = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   // One row per folder of locales (G8N-119). Two rows on one folder would each
-  // answer for it, and nothing would say which one the editor reads.
+  // answer for it, and nothing would say which one the editor reads. GitHub
+  // does not count case in an owner or a name, so the indexes do not either.
   (table) => [
-    uniqueIndex('i18n_repositories_owner_name_locales_idx').on(table.owner, table.name, table.localesPath),
-    uniqueIndex('i18n_repositories_owner_name_prefix_idx').on(table.owner, table.name, table.branchPrefix),
+    uniqueIndex('i18n_repositories_owner_name_locales_idx').on(
+      sql`lower(${table.owner})`,
+      sql`lower(${table.name})`,
+      table.localesPath,
+    ),
+    uniqueIndex('i18n_repositories_owner_name_prefix_idx').on(
+      sql`lower(${table.owner})`,
+      sql`lower(${table.name})`,
+      table.branchPrefix,
+    ),
   ],
 );
 

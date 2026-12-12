@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { i18nRepositories, newId, organizations, type I18nRepository, type PublishMode } from '@git8n/db';
+import { i18nRepositories, newId, organizations, pgCodeOf, type I18nRepository, type PublishMode } from '@git8n/db';
 import { auth } from '@/auth';
 import { db } from '@/db';
 import { withoutTrailingSlashes } from '@/utils/trailing-slashes';
@@ -242,7 +242,7 @@ const rowsOf = async (owner: string, name: string): Promise<I18nRepository[]> =>
  * A new repository gets the organization that holds its members (DB-637).
  * `creatorId` becomes its owner, and no other account is a member.
  */
-export const addRepository = async (input: NewRepository, creatorId: string): Promise<Added> => {
+export const addRepository = async (input: NewRepository, creatorId: string, attempt = 1): Promise<Added> => {
   if (input.languages.length === 0) {
     throw new Error('A repository needs at least its source language.');
   }
@@ -286,6 +286,11 @@ export const addRepository = async (input: NewRepository, creatorId: string): Pr
   } catch (error) {
     // The plugin cannot delete an organization, so the editor removes the one it made for nothing.
     await db().delete(organizations).where(eq(organizations.id, organization.id));
+
+    // Another call added a row of this repository between the read and the
+    // insert: the same folder, or the same prefix. Read the rows again, once.
+    if (pgCodeOf(error) === '23505' && attempt === 1) return addRepository(input, creatorId, 2);
+
     throw error;
   }
 };

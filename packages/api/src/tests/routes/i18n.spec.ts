@@ -393,6 +393,30 @@ describe('POST /i18n/repositories', () => {
       expect(await db().select().from(i18nRepositories)).toHaveLength(1);
     });
 
+    it('lets the database refuse a second row of one folder that differs only by the case of the repository', async () => {
+      const admin = await signedInAdmin();
+      const first = await added(await add(admin.headers, { localesPath: 'apps/web/locales' }));
+      const row = (await db().select().from(i18nRepositories))[0];
+
+      await expect(
+        db()
+          .insert(i18nRepositories)
+          .values({ ...row, id: newId(), owner: 'ACME', organizationId: await insertOrganization() }),
+      ).rejects.toThrow();
+      await expect(
+        db()
+          .insert(i18nRepositories)
+          .values({
+            ...row,
+            id: newId(),
+            name: 'Acme-App',
+            localesPath: 'apps/admin/locales',
+            organizationId: await insertOrganization(),
+          }),
+      ).rejects.toThrow();
+      expect(first.branchPrefix).toBe('i18n');
+    });
+
     it('refuses a folder inside the folder of another row, a folder that holds it, and its manifest', async () => {
       const admin = await signedInAdmin();
 
