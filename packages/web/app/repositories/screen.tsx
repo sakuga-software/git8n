@@ -322,7 +322,7 @@ function Repositories() {
                         <Link
                           to={`/repositories/${encodeURIComponent(row.id)}`}
                           viewTransition
-                          className="text-ink hover:text-signal text-sm font-medium no-underline"
+                          className="text-ink hover:text-signal text-sm font-medium [overflow-wrap:anywhere] no-underline"
                         >
                           {displayNameOf(row)}
                         </Link>

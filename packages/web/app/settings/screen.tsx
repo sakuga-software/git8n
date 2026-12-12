@@ -400,8 +400,8 @@ function SettingsOf({
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[22px] font-semibold tracking-[-0.01em]">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
             Réglages de{' '}
             {repository.label ? (
               repository.label
