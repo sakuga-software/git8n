@@ -113,6 +113,8 @@ export interface Repository {
   label?: string | null;
   /** The picture of the owner on GitHub (DB-617). Null if GitHub gave none, absent from an older API. */
   avatarUrl?: string | null;
+  /** The installation of the GitHub App that reaches the repository. For an admin only, absent before G8N-122. */
+  installationId?: number;
   branch: string;
   /**
    * The start of the branches of the proposals, `<branchPrefix>/<language>` (G8N-119).
@@ -336,6 +338,12 @@ export interface Detection {
   languages: string[];
   /** Whether a ruleset requires a pull request on the branch. Null when GitHub did not say, absent before DB-606. */
   requiresPullRequest?: boolean | null;
+  /** The branches, the default one first. Absent before G8N-122. */
+  branches?: string[];
+  /** The folders of the tree, the shallow ones first. Absent before G8N-122. */
+  folders?: string[];
+  /** The `.json` files outside the folders of a language. Absent before G8N-122. */
+  manifests?: string[];
 }
 
 export const detection = (

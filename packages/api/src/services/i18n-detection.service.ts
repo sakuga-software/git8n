@@ -37,7 +37,17 @@ export interface Detection {
    * did not say.
    */
   requiresPullRequest: boolean | null;
+  /** The branches of the repository, the default one first (G8N-122). The first 100 at most. */
+  branches: string[];
+  /** The folders of the tree, for the suggestions of the folder of the languages (G8N-122). */
+  folders: string[];
+  /** The `.json` files of the tree outside the folders of a language, for the suggestions of the manifest. */
+  manifests: string[];
 }
+
+/** The folders and the manifests a detection names at most. A large monorepo holds tens of thousands. */
+export const FOLDER_SUGGESTIONS = 1000;
+export const MANIFEST_SUGGESTIONS = 300;
 
 /**
  * Whether a ruleset requires a pull request on a branch.
@@ -97,6 +107,49 @@ export const candidatesOf = (tree: readonly TreeEntry[]): LocalesCandidate[] => 
   return [...byFolder]
     .map(([path, languages]) => ({ path, languages: [...languages].sort() }))
     .sort((a, b) => b.languages.length - a.languages.length || a.path.localeCompare(b.path));
+};
+
+const depthOf = (path: string): number => path.split('/').length;
+const shallowFirst = (a: string, b: string): number => depthOf(a) - depthOf(b) || a.localeCompare(b);
+
+/**
+ * The folders and the `.json` files that the fields can suggest (G8N-122).
+ *
+ * The folder of one language (`src/locales/fr`) and the files inside it are
+ * left out: neither is a folder of the languages or a manifest.
+ */
+export const suggestionsOf = (
+  tree: readonly TreeEntry[],
+  candidates: readonly LocalesCandidate[],
+): Pick<Detection, 'folders' | 'manifests'> => {
+  const languageFolders = candidates.flatMap((candidate) =>
+    candidate.languages.map((language) => `${candidate.path}/${language}`),
+  );
+  const insideALanguage = (path: string) =>
+    languageFolders.some((folder) => path === folder || path.startsWith(`${folder}/`));
+  const folders: string[] = [];
+  const manifests: string[] = [];
+
+  for (const entry of tree) {
+    if (insideALanguage(entry.path)) continue;
+    if (entry.type === 'tree') folders.push(entry.path);
+    if (entry.type === 'blob' && entry.path.endsWith('.json')) manifests.push(entry.path);
+  }
+
+  return {
+    folders: folders.sort(shallowFirst).slice(0, FOLDER_SUGGESTIONS),
+    manifests: manifests.sort(shallowFirst).slice(0, MANIFEST_SUGGESTIONS),
+  };
+};
+
+/** The branches of a repository, the default one first. Only the default one when GitHub refuses the list. */
+const branchesOf = async (repository: string, defaultBranch: string, token: string): Promise<string[]> => {
+  const listed = await ask<Array<{ name: string }>>(`${repository}/branches?per_page=100`, token).then(
+    (branches) => branches.map((branch) => branch.name),
+    () => [],
+  );
+
+  return [defaultBranch, ...listed.filter((name) => name !== defaultBranch).sort()];
 };
 
 /** The languages, the source first. A source that is not among them changes nothing. */
@@ -171,7 +224,11 @@ export const detect = async (input: {
   });
 
   const candidates = candidatesOf(listing.tree);
-  const requiresPullRequest = await requiresPullRequestOn(repository, branch, token);
+  const [requiresPullRequest, branches] = await Promise.all([
+    requiresPullRequestOn(repository, branch, token),
+    branchesOf(repository, defaultBranch, token),
+  ]);
+  const suggestions = { branches, ...suggestionsOf(listing.tree, candidates) };
   const localesPath =
     (input.localesPath ? withoutTrailingSlashes(input.localesPath) : null) || candidates[0]?.path || null;
 
@@ -186,6 +243,7 @@ export const detect = async (input: {
       source: null,
       languages: [],
       requiresPullRequest,
+      ...suggestions,
     };
   }
 
@@ -207,5 +265,6 @@ export const detect = async (input: {
     source,
     languages: sourceFirst(languages, source),
     requiresPullRequest,
+    ...suggestions,
   };
 };

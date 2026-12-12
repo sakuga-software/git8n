@@ -3,12 +3,14 @@ import { Input } from '@heroui/react/input';
 import { TextArea } from '@heroui/react/textarea';
 import { DEFAULT_TEMPLATES, type TemplateKind } from '@git8n/db/messages';
 import {
+  detection as readDetection,
   displayNameOf,
   issuesOf,
   repositories as readRepositories,
   rightsIn,
   rightsOf,
   updateRepository,
+  type Detection,
   type Repository,
 } from '@git8n/mcp/api';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -20,6 +22,14 @@ import { Signed } from '~/editor/shell';
 import { SettingsSkeleton } from '~/editor/skeleton';
 import { Blocked, Failure } from '~/editor/states';
 import { Busy } from '~/editor/ui';
+import { SuggestedInput } from '~/editor/suggested-input';
+import {
+  branchSuggestions,
+  folderSuggestions,
+  languageSuggestions,
+  manifestSuggestions,
+  withLanguage,
+} from '~/editor/suggestions';
 import { MembersPanel } from './members';
 import { forgetReads, readErrorOf, useRead, type ReadError } from '~/editor/use-read';
 import {
@@ -153,6 +163,7 @@ function SettingsOf({
   const sections = sectionsFor(admin);
   const section = sectionOf(params.get('section'), sections);
 
+  const known = useKnown(repository, admin);
   const change = useMemo(() => changeOf(saved, form), [saved, form]);
   const changed = Object.keys(change).length;
   const problems = problemsOf(form);
@@ -294,15 +305,13 @@ function SettingsOf({
           />
         </Field>
         <Field id="settings-branch" label="Branche" problem={shown('branch')}>
-          <Input
+          <SuggestedInput
             id="settings-branch"
             value={form.branch}
-            onChange={(event) => set('branch', event.target.value)}
-            spellCheck={false}
-            autoCapitalize="none"
-            aria-invalid={shown('branch') !== undefined}
-            aria-describedby="settings-branch-problem"
-            className="h-9 font-mono text-[13px]"
+            onChange={(value) => set('branch', value)}
+            suggest={(all) => branchSuggestions(known, all ? '' : form.branch)}
+            listLabel="Branches du dépôt"
+            invalid={shown('branch') !== undefined}
           />
         </Field>
         <Field
@@ -311,15 +320,13 @@ function SettingsOf({
           hint="Il contient un dossier par langue : fr/common.json, en/common.json…"
           problem={shown('localesPath')}
         >
-          <Input
+          <SuggestedInput
             id="settings-locales"
             value={form.localesPath}
-            onChange={(event) => set('localesPath', event.target.value)}
-            spellCheck={false}
-            autoCapitalize="none"
-            aria-invalid={shown('localesPath') !== undefined}
-            aria-describedby="settings-locales-problem"
-            className="h-9 font-mono text-[13px]"
+            onChange={(value) => set('localesPath', value)}
+            suggest={(all) => folderSuggestions(known, all ? '' : form.localesPath)}
+            listLabel="Dossiers du dépôt"
+            invalid={shown('localesPath') !== undefined}
           />
         </Field>
         <Field
@@ -328,16 +335,14 @@ function SettingsOf({
           hint="Vide : manifest.json à côté des dossiers de langues."
           problem={shown('manifestPath')}
         >
-          <Input
+          <SuggestedInput
             id="settings-manifest"
             value={form.manifestPath}
-            onChange={(event) => set('manifestPath', event.target.value)}
+            onChange={(value) => set('manifestPath', value)}
+            suggest={(all) => manifestSuggestions(known, all ? '' : form.manifestPath, form.localesPath)}
+            listLabel="Fichiers JSON du dépôt"
             placeholder={`${form.localesPath.trim() || 'src/locales'}/manifest.json`}
-            spellCheck={false}
-            autoCapitalize="none"
-            aria-invalid={shown('manifestPath') !== undefined}
-            aria-describedby="settings-manifest-problem"
-            className="h-9 font-mono text-[13px]"
+            invalid={shown('manifestPath') !== undefined}
           />
         </Field>
         <Field
@@ -346,15 +351,13 @@ function SettingsOf({
           hint="La première langue est celle depuis laquelle les autres sont traduites."
           problem={shown('languages')}
         >
-          <Input
+          <SuggestedInput
             id="settings-languages"
             value={form.languages}
-            onChange={(event) => set('languages', event.target.value)}
-            spellCheck={false}
-            autoCapitalize="none"
-            aria-invalid={shown('languages') !== undefined}
-            aria-describedby="settings-languages-problem"
-            className="h-9 font-mono text-[13px]"
+            onChange={(value, picked) => set('languages', picked ? withLanguage(form.languages, value) : value)}
+            suggest={(all) => languageSuggestions(known, all ? `${form.languages}, ` : form.languages)}
+            listLabel="Langues"
+            invalid={shown('languages') !== undefined}
           />
         </Field>
       </>
@@ -670,6 +673,35 @@ function TemplateField({
   );
 }
 
+/**
+ * What GitHub holds for the suggestions of the fields (G8N-122), read one time.
+ *
+ * A failed read leaves the fields without suggestions: they still take any value.
+ */
+function useKnown(repository: Repository, admin: boolean): Detection | null {
+  const [known, setKnown] = useState<Detection | null>(null);
+  const { installationId, owner, name, branch, localesPath } = repository;
+
+  useEffect(() => {
+    if (!admin || installationId === undefined) return;
+
+    let live = true;
+
+    readDetection(api, { installationId, owner, name, branch, localesPath }).then(
+      (found) => {
+        if (live) setKnown(found);
+      },
+      () => {},
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [admin, installationId, owner, name, branch, localesPath]);
+
+  return known;
+}
+
 /** A label, its field, a hint and the message of a problem, as the connection of a repository draws them. */
 function Field({
   id,
@@ -686,7 +718,7 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-muted text-xs font-medium">
+      <label id={`${id}-label`} htmlFor={id} className="text-muted text-xs font-medium">
         {label}
       </label>
       {children}
