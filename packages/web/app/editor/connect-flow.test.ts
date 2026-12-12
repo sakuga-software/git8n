@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { bodyOf, languagesOf, problemsOf, pushedAgo, setupReturnOf, withPage, type ConnectForm } from './connect-flow';
+import {
+  bodyOf,
+  connectedFolderOf,
+  languagesOf,
+  problemsOf,
+  pushedAgo,
+  setupReturnOf,
+  withPage,
+  type ConnectForm,
+} from './connect-flow';
 
 describe('setupReturnOf', () => {
   it('reads the installation and the action that GitHub sends back', () => {
@@ -20,9 +29,20 @@ describe('withPage', () => {
   const row = (owner: string, name: string) => ({ installationId: 1, account: owner, owner, name, private: false });
 
   it('appends the rows of a page and marks the ones the editor holds', () => {
-    expect(withPage([], [row('acme', 'web'), row('acme', 'app')], [{ id: 'r1', owner: 'Acme', name: 'App' }])).toEqual([
-      { ...row('acme', 'web'), connectedId: null },
-      { ...row('acme', 'app'), connectedId: 'r1' },
+    const rows = [
+      { id: 'r1', owner: 'Acme', name: 'App', localesPath: 'apps/web/locales', label: null },
+      { id: 'r2', owner: 'acme', name: 'app', localesPath: 'apps/admin/locales', label: 'Admin' },
+    ];
+
+    expect(withPage([], [row('acme', 'web'), row('acme', 'app')], rows)).toEqual([
+      { ...row('acme', 'web'), connected: [] },
+      {
+        ...row('acme', 'app'),
+        connected: [
+          { id: 'r1', localesPath: 'apps/web/locales', label: null },
+          { id: 'r2', localesPath: 'apps/admin/locales', label: 'Admin' },
+        ],
+      },
     ]);
   });
 
@@ -89,7 +109,7 @@ describe('problemsOf', () => {
 });
 
 describe('bodyOf', () => {
-  const choice = { installationId: 9, account: 'acme', owner: 'acme', name: 'web', private: true, connectedId: null };
+  const choice = { installationId: 9, account: 'acme', owner: 'acme', name: 'web', private: true, connected: [] };
 
   it('sends no manifest when the field is empty, and no slash at the end of the folder', () => {
     expect(bodyOf(choice, form({ localesPath: 'src/locales/ ' }))).toEqual({
@@ -114,6 +134,25 @@ describe('bodyOf', () => {
 
   it('sends the mode of publication that was chosen', () => {
     expect(bodyOf(choice, form({}), 'pull_request')).toMatchObject({ publishMode: 'pull_request' });
+  });
+});
+
+describe('connectedFolderOf (G8N-119)', () => {
+  const choice = {
+    installationId: 9,
+    account: 'acme',
+    owner: 'acme',
+    name: 'shop',
+    private: true,
+    connected: [{ id: 'r1', localesPath: 'apps/web/locales', label: 'Web' }],
+  };
+
+  it('finds the row of a folder typed with a slash at its end', () => {
+    expect(connectedFolderOf(choice, ' apps/web/locales/ ')?.id).toBe('r1');
+  });
+
+  it('finds no row for another folder of the same repository', () => {
+    expect(connectedFolderOf(choice, 'apps/admin/locales')).toBeNull();
   });
 });
 

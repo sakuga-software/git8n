@@ -7,7 +7,7 @@ import {
   describePull,
   lastPullOf,
   MissingPermissionError,
-  PUBLISH_BRANCH,
+  publishBranchOf,
   PublishConflictError,
 } from '@/services/i18n-pull-request.service';
 import { fakeRepo, type FakeRepo } from './fake-github-repo';
@@ -53,6 +53,7 @@ const repository: I18nRepository = {
   owner: 'acme',
   name: 'acme-app',
   label: null,
+  branchPrefix: 'i18n',
   branch: 'main',
   localesPath: LOCALES,
   manifestPath: null,
@@ -119,8 +120,11 @@ describe('a publication in the mode pull_request', () => {
     const publication = await publish(repository, 'en', [{ file: 'common', key: 'bye', commit: batch }], reviewer);
 
     expect(repo.refs.get('main')).toBe(before);
-    expect(publication.commit).toBe(repo.refs.get(PUBLISH_BRANCH));
-    expect(parsed(PUBLISH_BRANCH, `${LOCALES}/en/common.json`)).toEqual({ hello: 'Hello', bye: 'Goodbye' });
+    expect(publication.commit).toBe(repo.refs.get(publishBranchOf(repository)));
+    expect(parsed(publishBranchOf(repository), `${LOCALES}/en/common.json`)).toEqual({
+      hello: 'Hello',
+      bye: 'Goodbye',
+    });
     expect(publication.pullRequest).toEqual({
       number: 1,
       url: 'https://github.com/acme/acme-app/pull/1',
@@ -128,7 +132,7 @@ describe('a publication in the mode pull_request', () => {
       mergeable: null,
     });
     expect(repo.pulls.get(1)).toMatchObject({
-      head: PUBLISH_BRANCH,
+      head: publishBranchOf(repository),
       base: 'main',
       title: 'i18n: 1 key published (en)',
     });
@@ -166,7 +170,11 @@ describe('a publication in the mode pull_request', () => {
     expect(repo.pulls.size).toBe(1);
     expect(publication.pullRequest?.number).toBe(1);
     // The first key stays: the second commit is built on the branch, not on the base.
-    expect(parsed(PUBLISH_BRANCH, `${LOCALES}/en/common.json`)).toEqual({ hello: 'Hello', bye: 'Goodbye', yes: 'Yes' });
+    expect(parsed(publishBranchOf(repository), `${LOCALES}/en/common.json`)).toEqual({
+      hello: 'Hello',
+      bye: 'Goodbye',
+      yes: 'Yes',
+    });
     expect(repo.pulls.get(1)?.title).toBe('i18n: 2 keys published (en)');
     expect(repo.pulls.get(1)?.body).toContain('- `common:yes`');
   });
@@ -179,7 +187,7 @@ describe('a publication in the mode pull_request', () => {
 
     const second = await proposeEn([{ key: 'yes', value: 'Yes' }]);
     const publication = await publish(repository, 'en', [{ file: 'common', key: 'yes', commit: second }], reviewer);
-    const head = repo.commits.get(repo.refs.get(PUBLISH_BRANCH)!)!;
+    const head = repo.commits.get(repo.refs.get(publishBranchOf(repository))!)!;
 
     expect(publication.pullRequest?.number).toBe(2);
     expect(head.parents).toEqual([repo.refs.get('main')]);
@@ -196,7 +204,7 @@ describe('a publication in the mode pull_request', () => {
 
     await publish(repository, 'en', [{ file: 'common', key: 'yes', commit: second }], reviewer);
 
-    expect(parsed(PUBLISH_BRANCH, `${LOCALES}/en/common.json`)).toEqual({ hello: 'Hello', yes: 'Yes' });
+    expect(parsed(publishBranchOf(repository), `${LOCALES}/en/common.json`)).toEqual({ hello: 'Hello', yes: 'Yes' });
     expect(repo.pulls.get(2)?.state).toBe('open');
   });
 
@@ -210,10 +218,14 @@ describe('a publication in the mode pull_request', () => {
 
     await publish(repository, 'en', [{ file: 'common', key: 'yes', commit: second }], reviewer);
 
-    const files = repo.filesAt(repo.refs.get(PUBLISH_BRANCH)!);
+    const files = repo.filesAt(repo.refs.get(publishBranchOf(repository))!);
 
     expect(files.has('README.md')).toBe(true);
-    expect(parsed(PUBLISH_BRANCH, `${LOCALES}/en/common.json`)).toEqual({ hello: 'Hello', bye: 'Goodbye', yes: 'Yes' });
+    expect(parsed(publishBranchOf(repository), `${LOCALES}/en/common.json`)).toEqual({
+      hello: 'Hello',
+      bye: 'Goodbye',
+      yes: 'Yes',
+    });
     expect(repo.pulls.size).toBe(1);
   });
 
@@ -222,7 +234,7 @@ describe('a publication in the mode pull_request', () => {
 
     await publish(repository, 'en', [{ file: 'common', key: 'bye', commit: first }], reviewer);
 
-    const held = repo.refs.get(PUBLISH_BRANCH);
+    const held = repo.refs.get(publishBranchOf(repository));
 
     repo.moveBranch('main', { [`${LOCALES}/en/common.json`]: { hello: 'Hello', bye: 'Bye' } });
     repo.refuse.mergeConflict = true;
@@ -232,7 +244,7 @@ describe('a publication in the mode pull_request', () => {
     await expect(
       publish(repository, 'en', [{ file: 'common', key: 'yes', commit: second }], reviewer),
     ).rejects.toBeInstanceOf(PublishConflictError);
-    expect(repo.refs.get(PUBLISH_BRANCH)).toBe(held);
+    expect(repo.refs.get(publishBranchOf(repository))).toBe(held);
   });
 
   it('names the permission when the installation has not accepted pull_requests: write', async () => {
@@ -279,7 +291,7 @@ describe('the creation of keys in the mode pull_request', () => {
     const created = await createKeys(repository, [{ file: 'common', key: 'no', value: 'Non' }], reviewer);
 
     expect(created.pullRequest?.number).toBe(1);
-    expect(parsed(PUBLISH_BRANCH, `${LOCALES}/fr/common.json`)).toMatchObject({ no: 'Non' });
+    expect(parsed(publishBranchOf(repository), `${LOCALES}/fr/common.json`)).toMatchObject({ no: 'Non' });
     expect(parsed('main', `${LOCALES}/fr/common.json`)).not.toHaveProperty('no');
 
     await expect(createKeys(repository, [{ file: 'common', key: 'no', value: 'Non' }], reviewer)).rejects.toThrow(

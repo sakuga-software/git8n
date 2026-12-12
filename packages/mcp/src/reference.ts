@@ -62,6 +62,9 @@ export const ANSWERS: Record<string, string> = {
   i18n_repositories: `The repositories that the account can read. An admin reads all of them. Any
 other account reads the repositories where it is a member.
 
+One GitHub repository can come more than once: a monorepo has one entry for
+each folder of locales, each with its own \`id\`.
+
 **Answer:** a list of repositories.
 
 | Field           | What it is                                     |
@@ -70,6 +73,7 @@ other account reads the repositories where it is a member.
 | \`owner\`, \`name\` | The repository on GitHub.                      |
 | \`label\`         | The name the editor shows, or null.            |
 | \`branch\`        | The base branch.                               |
+| \`branchPrefix\`  | The start of the branches of the proposals.    |
 | \`localesPath\`   | The folder of the locale files.                |
 | \`manifestPath\`  | The manifest, from the root of the repository. |
 | \`publishMode\`   | \`commit\` or \`pull_request\`.                    |
@@ -127,7 +131,8 @@ with the same \`entry\` as \`i18n_keys\`.
 If the key does not exist, or if the file has no version in the language, the
 answer is \`{ "found": false, "reason": "…" }\`.`,
 
-  i18n_propose: `The branch is \`i18n/<language>\`.
+  i18n_propose: `The branch is \`<branchPrefix>/<language>\`: \`i18n/<language>\`, unless the
+repository holds other entries of the same GitHub repository.
 
 **Answer:**
 

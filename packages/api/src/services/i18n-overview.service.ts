@@ -40,6 +40,8 @@ export interface RepositoryOverview {
   /** Null means `<owner>/<name>`. */
   label: string | null;
   branch: string;
+  /** Tells apart the rows of one monorepo (G8N-119). */
+  localesPath: string;
   publishMode: PublishMode;
   source: string;
   targets: string[];
@@ -203,6 +205,7 @@ export const overview = async (query: OverviewQuery, options: { now?: Date } = {
       name: row.name,
       label: row.label,
       branch: row.branch,
+      localesPath: row.localesPath,
       publishMode: row.publishMode,
       source,
       targets,

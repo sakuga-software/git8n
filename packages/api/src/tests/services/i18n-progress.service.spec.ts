@@ -24,6 +24,7 @@ const repository: I18nRepository = {
   owner: 'acme',
   name: 'acme-app',
   label: null,
+  branchPrefix: 'i18n',
   branch: 'main',
   localesPath: LOCALES,
   manifestPath: null,

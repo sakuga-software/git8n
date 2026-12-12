@@ -355,6 +355,59 @@ describe('POST /i18n/repositories', () => {
     expect(organization.name).toBe('acme/acme-app');
   });
 
+  describe('a monorepo (G8N-119)', () => {
+    const add = (headers: Record<string, string>, body: Record<string, unknown>) =>
+      app.request('/i18n/repositories', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ installationId: 42, owner: 'acme', name: 'acme-app', languages: ['fr'], ...body }),
+      });
+    const added = async (res: Response) =>
+      ((await res.json()) as { data: { id: string; created: boolean; branchPrefix: string } }).data;
+
+    it('connects a second folder of one repository as a row of its own, with its own branches', async () => {
+      const admin = await signedInAdmin();
+      const web = await added(await add(admin.headers, { localesPath: 'apps/web/locales' }));
+      const res = await add(admin.headers, { localesPath: 'apps/admin/locales', label: 'Admin' });
+
+      expect(res.status).toBe(200);
+
+      const other = await added(res);
+
+      expect(other.created).toBe(true);
+      expect(other.id).not.toBe(web.id);
+      expect(web.branchPrefix).toBe('i18n');
+      expect(other.branchPrefix).toBe('i18n-admin');
+
+      const rows = await db().select().from(i18nRepositories);
+
+      expect(new Set(rows.map((row) => row.organizationId)).size).toBe(2);
+    });
+
+    it('answers the row that holds a folder connected again, whatever the case of the repository', async () => {
+      const admin = await signedInAdmin();
+      const first = await added(await add(admin.headers, { localesPath: 'apps/web/locales' }));
+      const again = await added(await add(admin.headers, { owner: 'Acme', localesPath: 'apps/web/locales/' }));
+
+      expect(again).toMatchObject({ id: first.id, created: false });
+      expect(await db().select().from(i18nRepositories)).toHaveLength(1);
+    });
+
+    it('refuses a folder inside the folder of another row, a folder that holds it, and its manifest', async () => {
+      const admin = await signedInAdmin();
+
+      await add(admin.headers, { localesPath: 'apps/web/locales', manifestPath: 'i18n.json' });
+
+      expect((await add(admin.headers, { localesPath: 'apps/web/locales/admin' })).status).toBe(400);
+      expect((await add(admin.headers, { localesPath: 'apps/web' })).status).toBe(400);
+      expect((await add(admin.headers, { localesPath: 'apps/admin/locales', manifestPath: 'i18n.json' })).status).toBe(
+        400,
+      );
+      // A folder whose name only starts the same is another folder.
+      expect((await add(admin.headers, { localesPath: 'apps/web-admin/locales' })).status).toBe(200);
+    });
+  });
+
   it('keeps the path of a manifest that is not beside the languages', async () => {
     const admin = await signedInAdmin();
     const add = (manifestPath?: string) =>

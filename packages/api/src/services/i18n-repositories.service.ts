@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { i18nRepositories, newId, organizations, type I18nRepository, type PublishMode } from '@git8n/db';
 import { auth } from '@/auth';
 import { db } from '@/db';
@@ -12,6 +12,7 @@ import {
   repositoriesOf,
 } from '@/services/github-app.service';
 import { forgetRepository } from '@/utils/cache';
+import { manifestPathOf } from '@/services/i18n-catalogue.service';
 
 /**
  * The repositories the editor translates (DB-210).
@@ -147,12 +148,96 @@ export interface Added {
   created: boolean;
 }
 
+/** Whether two folders of one repository are the same, or one holds the other. */
+const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+
+/** The words that name a folder of locales, not the application that holds it. */
+const LOCALE_FOLDERS = new Set([
+  'locales',
+  'locale',
+  'i18n',
+  'lang',
+  'langs',
+  'translations',
+  'messages',
+  'src',
+  'public',
+]);
+
 /**
- * Writes a repository down, or answers the one that is already there.
+ * The prefix of the branches of a new row (G8N-119).
  *
- * Adding the same repository twice is an operator pressing a button again, not
- * an error. It must not make a second row: two rows would each answer for it
- * with a branch of their own.
+ * The first row of a GitHub repository keeps `i18n`, as before. A next row
+ * gets `i18n-<name>`, where the name comes from its folder: `apps/web/locales`
+ * gives `i18n-web`. `i18n-web/fr` cannot clash with a branch under `i18n/`,
+ * because git refuses a ref and a folder of the same name only.
+ */
+export const branchPrefixFor = (localesPath: string, taken: ReadonlySet<string>): string => {
+  if (!taken.has('i18n')) return 'i18n';
+
+  const segments = localesPath.split('/').filter(Boolean);
+  const named = [...segments].reverse().find((segment) => !LOCALE_FOLDERS.has(segment.toLowerCase())) ?? 'app';
+  const slug =
+    named
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'app';
+
+  for (let index = 1; ; index += 1) {
+    const prefix = index === 1 ? `i18n-${slug}` : `i18n-${slug}-${index}`;
+
+    if (!taken.has(prefix)) return prefix;
+  }
+};
+
+/** A folder of locales that another row of the same GitHub repository holds, or that holds it (G8N-119). */
+export class OverlappingFolderError extends UnknownRepositoryError {
+  constructor(reason: string) {
+    super(reason);
+
+    this.name = 'OverlappingFolderError';
+  }
+}
+
+/**
+ * Refuses a folder that is the folder of another row of the same repository,
+ * or that holds it, or that it holds.
+ *
+ * Two rows on one folder would both write its files, each with its own branch.
+ */
+const refuseAnOverlap = (siblings: readonly I18nRepository[], localesPath: string, manifestPath: string): void => {
+  for (const sibling of siblings) {
+    if (overlaps(sibling.localesPath, localesPath)) {
+      throw new OverlappingFolderError(
+        `${sibling.owner}/${sibling.name} already translates ${sibling.localesPath} in ${sibling.id} (${displayNameOf(sibling)}). ` +
+          `A folder cannot be the folder of another row, hold it, or be inside it.`,
+      );
+    }
+
+    if (manifestPathOf(sibling) === manifestPath) {
+      throw new OverlappingFolderError(
+        `${sibling.id} (${displayNameOf(sibling)}) already uses the manifest ${manifestPath}. Name another one.`,
+      );
+    }
+  }
+};
+
+/** The rows of one GitHub repository. GitHub does not count case in a name. */
+const rowsOf = async (owner: string, name: string): Promise<I18nRepository[]> =>
+  db()
+    .select()
+    .from(i18nRepositories)
+    .where(
+      sql`lower(${i18nRepositories.owner}) = ${owner.toLowerCase()} and lower(${i18nRepositories.name}) = ${name.toLowerCase()}`,
+    );
+
+/**
+ * Writes a repository down, or answers the row that is already there.
+ *
+ * One GitHub repository holds one row for each folder of locales (G8N-119):
+ * each application of a monorepo is translated on its own. Adding the same
+ * folder twice is an operator pressing a button again, not an error, and it
+ * answers the row that holds it.
  *
  * A new repository gets the organization that holds its members (DB-637).
  * `creatorId` becomes its owner, and no other account is a member.
@@ -162,13 +247,13 @@ export const addRepository = async (input: NewRepository, creatorId: string): Pr
     throw new Error('A repository needs at least its source language.');
   }
 
-  const [existing] = await db()
-    .select()
-    .from(i18nRepositories)
-    .where(and(eq(i18nRepositories.owner, input.owner), eq(i18nRepositories.name, input.name)))
-    .limit(1);
+  const localesPath = withoutTrailingSlashes(input.localesPath);
+  const siblings = await rowsOf(input.owner, input.name);
+  const existing = siblings.find((row) => row.localesPath === localesPath);
 
   if (existing) return { repository: existing, created: false };
+
+  refuseAnOverlap(siblings, localesPath, input.manifestPath ?? `${localesPath}/manifest.json`);
 
   await ensureReachable(input.installationId, input.owner, input.name);
 
@@ -189,7 +274,8 @@ export const addRepository = async (input: NewRepository, creatorId: string): Pr
         label: input.label ?? null,
         branch: input.branch || 'main',
         // A path that ends in a slash would double in a URL.
-        localesPath: withoutTrailingSlashes(input.localesPath),
+        localesPath,
+        branchPrefix: branchPrefixFor(localesPath, new Set(siblings.map((row) => row.branchPrefix))),
         manifestPath: input.manifestPath ?? null,
         languages: input.languages,
         publishMode: input.publishMode ?? 'commit',
@@ -300,6 +386,12 @@ export const updateRepository = async (id: string, change: RepositoryChange): Pr
     ...(change.localesPath === undefined ? {} : { localesPath: withoutTrailingSlashes(change.localesPath) }),
   };
   const next = { ...row, ...set };
+
+  if (next.localesPath !== row.localesPath || next.manifestPath !== row.manifestPath) {
+    const siblings = (await rowsOf(row.owner, row.name)).filter((sibling) => sibling.id !== row.id);
+
+    refuseAnOverlap(siblings, next.localesPath, manifestPathOf(next));
+  }
 
   await ensureOnGithub(row, next);
 

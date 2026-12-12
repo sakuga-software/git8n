@@ -327,7 +327,7 @@ function Repositories() {
                           {displayNameOf(row)}
                         </Link>
                         <span className="text-muted font-mono text-xs">
-                          {row.label && `${row.owner}/${row.name} · `}
+                          {row.label && `${row.owner}/${row.name} · ${row.localesPath ? `${row.localesPath} · ` : ''}`}
                           {row.branch} · source {row.source}
                         </span>
                       </span>

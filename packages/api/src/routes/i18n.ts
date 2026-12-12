@@ -197,6 +197,7 @@ router.get('/repositories', signedIn, async (c) => {
         label: row.label,
         avatarUrl: avatars.get(row.installationId) ?? null,
         branch: row.branch,
+        branchPrefix: row.branchPrefix,
         localesPath: row.localesPath,
         manifestPath: manifestPathOf(row),
         publishMode: row.publishMode,

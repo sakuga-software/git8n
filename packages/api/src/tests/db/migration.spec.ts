@@ -34,6 +34,7 @@ describe('migration 0005, members per repository', () => {
     rmSync(before, { recursive: true, force: true });
   });
 
+  // It runs every migration in PGlite, which takes more than the default timeout when the suite runs in parallel.
   it('copies each global grant to each repository, with the target languages of that repository only', async () => {
     await migrate(db, { migrationsFolder: before });
     await db.execute(
@@ -82,5 +83,5 @@ describe('migration 0005, members per repository', () => {
       { user_id: 'u2', repository: 'r2', role: 'translator', writes_source: false, languages: '' },
     ]);
     expect(tables).toEqual([{ name: null }]);
-  });
+  }, 60_000);
 });

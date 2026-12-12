@@ -29,6 +29,9 @@ only reads, and its MCP annotation `readOnlyHint` is `true`.
 The repositories that the account can read. An admin reads all of them. Any
 other account reads the repositories where it is a member.
 
+One GitHub repository can come more than once: a monorepo has one entry for
+each folder of locales, each with its own `id`.
+
 **Answer:** a list of repositories.
 
 | Field           | What it is                                     |
@@ -37,6 +40,7 @@ other account reads the repositories where it is a member.
 | `owner`, `name` | The repository on GitHub.                      |
 | `label`         | The name the editor shows, or null.            |
 | `branch`        | The base branch.                               |
+| `branchPrefix`  | The start of the branches of the proposals.    |
 | `localesPath`   | The folder of the locale files.                |
 | `manifestPath`  | The manifest, from the root of the repository. |
 | `publishMode`   | `commit` or `pull_request`.                    |
@@ -157,7 +161,8 @@ Each item of `values`:
 | `value` | string  | yes      | The text in the language of the batch.                                                                                                                                                          |
 | `empty` | boolean | no       | true leaves the key empty on purpose in this language, with value "". Use it only when the source asks for no text in this language, never to skip a key. A key sent without it loses its mark. |
 
-The branch is `i18n/<language>`.
+The branch is `<branchPrefix>/<language>`: `i18n/<language>`, unless the
+repository holds other entries of the same GitHub repository.
 
 **Answer:**
 
