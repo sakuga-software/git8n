@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { candidatesOf, sourceFirst, type TreeEntry } from '@/services/i18n-detection.service';
+import {
+  candidatesOf,
+  FOLDER_SUGGESTIONS,
+  sourceFirst,
+  suggestionsOf,
+  type TreeEntry,
+} from '@/services/i18n-detection.service';
 
 const blobs = (...paths: string[]): TreeEntry[] => paths.map((path) => ({ path, type: 'blob' }));
 
@@ -58,5 +64,38 @@ describe('sourceFirst', () => {
   it('changes nothing for a source that is not among the languages, or none', () => {
     expect(sourceFirst(['de', 'en'], 'fr')).toEqual(['de', 'en']);
     expect(sourceFirst(['de', 'en'], null)).toEqual(['de', 'en']);
+  });
+});
+
+describe('suggestionsOf', () => {
+  const trees = (...paths: string[]): TreeEntry[] => paths.map((path) => ({ path, type: 'tree' }));
+  const tree = [
+    ...trees('apps', 'apps/web', 'apps/web/locales', 'apps/web/locales/fr', 'apps/web/locales/en', 'apps/web/src'),
+    ...blobs(
+      'package.json',
+      'apps/web/locales/manifest.json',
+      'apps/web/locales/fr/common.json',
+      'apps/web/locales/en/common.json',
+      'apps/web/src/index.ts',
+    ),
+  ];
+
+  it('suggests the folders and the .json files, the shallow ones first, but nothing inside a language', () => {
+    expect(suggestionsOf(tree, candidatesOf(tree))).toEqual({
+      folders: ['apps', 'apps/web', 'apps/web/locales', 'apps/web/src'],
+      manifests: ['package.json', 'apps/web/locales/manifest.json'],
+    });
+  });
+
+  it('keeps a folder whose name only starts like a folder of a language', () => {
+    const more = [...tree, ...trees('apps/web/locales/fr-old')];
+
+    expect(suggestionsOf(more, candidatesOf(more)).folders).toContain('apps/web/locales/fr-old');
+  });
+
+  it('names a limited number of folders', () => {
+    const many = trees(...Array.from({ length: FOLDER_SUGGESTIONS + 5 }, (_, index) => `f${index}`));
+
+    expect(suggestionsOf(many, []).folders).toHaveLength(FOLDER_SUGGESTIONS);
   });
 });

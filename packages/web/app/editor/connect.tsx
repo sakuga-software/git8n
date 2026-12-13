@@ -21,6 +21,14 @@ import {
   type RepositoryChoice,
 } from './connect-flow';
 import { RepositoryPicker, useReachable } from './repository-picker';
+import { SuggestedInput } from './suggested-input';
+import {
+  branchSuggestions,
+  folderSuggestions,
+  languageSuggestions,
+  manifestSuggestions,
+  withLanguage,
+} from './suggestions';
 import { Blocked, Failure, Loading } from './states';
 import { Busy } from './ui';
 import { PublishModeSwitch } from './pull-state';
@@ -255,13 +263,23 @@ function RepositoryForm({
   const problems = problemsOf(form);
   const shown = tried ? problems : {};
 
-  const set = (field: ConnectField) => (event: React.ChangeEvent<HTMLInputElement>) => {
+  const set = (field: ConnectField) => (event: React.ChangeEvent<HTMLInputElement>) => write(field, event.target.value);
+
+  const write = (field: ConnectField, value: string) => {
     typed.current.add(field);
-    setForm((before) => ({ ...before, [field]: event.target.value }));
+    setForm((before) => ({ ...before, [field]: value }));
+  };
+
+  /** Detects again on the branch typed or chosen, when it is not the one read. */
+  const detectBranch = (value: string) => {
+    const branch = value.trim();
+
+    if (branch && detection && branch !== detection.branch) void detect({ branch });
   };
 
   /** A folder found in the repository fills the folder, the manifest and the languages again. */
   const pickFolder = (path: string) => {
+    setForm((before) => ({ ...before, localesPath: path }));
     typed.current.delete('localesPath');
     typed.current.delete('manifestPath');
     typed.current.delete('languages');
@@ -386,20 +404,17 @@ function RepositoryForm({
             hint={detection ? `Branche par défaut : ${detection.defaultBranch}` : undefined}
             problem={shown.branch}
           >
-            <Input
+            <SuggestedInput
               id="connect-branch"
               value={form.branch}
-              onChange={set('branch')}
-              onBlur={() => {
-                const branch = form.branch.trim();
-
-                if (branch && detection && branch !== detection.branch) void detect({ branch });
+              onChange={(value, picked) => {
+                write('branch', value);
+                if (picked) detectBranch(value);
               }}
-              spellCheck={false}
-              autoCapitalize="none"
-              aria-invalid={shown.branch !== undefined}
-              aria-describedby="connect-branch-problem"
-              className="h-9 font-mono text-[13px]"
+              onBlur={() => detectBranch(form.branch)}
+              suggest={(all) => branchSuggestions(detection, all ? '' : form.branch)}
+              listLabel="Branches du dépôt"
+              invalid={shown.branch !== undefined}
             />
           </Field>
 
@@ -409,16 +424,23 @@ function RepositoryForm({
             hint="Il contient un dossier par langue : fr/common.json, en/common.json…"
             problem={shown.localesPath}
           >
-            <Input
+            <SuggestedInput
               id="connect-locales"
               value={form.localesPath}
-              onChange={set('localesPath')}
+              onChange={(value, picked) => {
+                if (picked) pickFolder(value);
+                else write('localesPath', value);
+              }}
+              suggest={(all) =>
+                folderSuggestions(
+                  detection,
+                  all ? '' : form.localesPath,
+                  (path) => connectedFolderOf(choice, path) !== null,
+                )
+              }
+              listLabel="Dossiers du dépôt"
               placeholder="src/locales"
-              spellCheck={false}
-              autoCapitalize="none"
-              aria-invalid={shown.localesPath !== undefined}
-              aria-describedby="connect-locales-problem"
-              className="h-9 font-mono text-[13px]"
+              invalid={shown.localesPath !== undefined}
             />
           </Field>
 
@@ -428,16 +450,14 @@ function RepositoryForm({
             hint="Vide : manifest.json à côté des dossiers de langues, s'il existe."
             problem={shown.manifestPath}
           >
-            <Input
+            <SuggestedInput
               id="connect-manifest"
               value={form.manifestPath}
-              onChange={set('manifestPath')}
+              onChange={(value) => write('manifestPath', value)}
+              suggest={(all) => manifestSuggestions(detection, all ? '' : form.manifestPath, form.localesPath)}
+              listLabel="Fichiers JSON du dépôt"
               placeholder="src/locales/manifest.json"
-              spellCheck={false}
-              autoCapitalize="none"
-              aria-invalid={shown.manifestPath !== undefined}
-              aria-describedby="connect-manifest-problem"
-              className="h-9 font-mono text-[13px]"
+              invalid={shown.manifestPath !== undefined}
             />
           </Field>
 
@@ -451,16 +471,14 @@ function RepositoryForm({
             }
             problem={shown.languages}
           >
-            <Input
+            <SuggestedInput
               id="connect-languages"
               value={form.languages}
-              onChange={set('languages')}
+              onChange={(value, picked) => write('languages', picked ? withLanguage(form.languages, value) : value)}
+              suggest={(all) => languageSuggestions(detection, all ? `${form.languages}, ` : form.languages)}
+              listLabel="Langues"
               placeholder="fr, en"
-              spellCheck={false}
-              autoCapitalize="none"
-              aria-invalid={shown.languages !== undefined}
-              aria-describedby="connect-languages-problem"
-              className="h-9 font-mono text-[13px]"
+              invalid={shown.languages !== undefined}
             />
           </Field>
 
@@ -539,7 +557,7 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-muted text-xs font-medium">
+      <label id={`${id}-label`} htmlFor={id} className="text-muted text-xs font-medium">
         {label}
       </label>
       {children}

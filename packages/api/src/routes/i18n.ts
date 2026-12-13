@@ -196,6 +196,8 @@ router.get('/repositories', signedIn, async (c) => {
         name: row.name,
         label: row.label,
         avatarUrl: avatars.get(row.installationId) ?? null,
+        // The settings read the detection with it (G8N-122). Only an admin opens them.
+        ...(user.admin === true ? { installationId: row.installationId } : {}),
         branch: row.branch,
         branchPrefix: row.branchPrefix,
         localesPath: row.localesPath,

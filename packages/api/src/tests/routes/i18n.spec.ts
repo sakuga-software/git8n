@@ -148,6 +148,21 @@ describe('GET /i18n/repositories', () => {
       ]),
     );
   });
+
+  it('names the installation to an admin, for the suggestions of the settings, and to nobody else', async () => {
+    const repo = await repository();
+    const admin = await signedInAdmin();
+    const { headers } = await translator(['en']);
+    const listedTo = async (to: Record<string, string>) =>
+      ((await (await app.request('/i18n/repositories', { headers: to })).json()) as { data: object[] }).data;
+
+    expect(await listedTo(admin.headers)).toEqual([expect.objectContaining({ id: repo.id, installationId: 42 })]);
+
+    const toTranslator = await listedTo(headers);
+
+    expect(toTranslator).toHaveLength(1);
+    expect(toTranslator[0]).not.toHaveProperty('installationId');
+  });
 });
 
 describe('GET /i18n/catalogue', () => {
@@ -729,7 +744,9 @@ describe('GET /i18n/detection', () => {
   ];
 
   /** GitHub, for one repository whose default branch is `trunk`. */
-  const repositoryOnGithub = (options: { manifest?: unknown; rules?: unknown[] | 'refused' } = {}) =>
+  const repositoryOnGithub = (
+    options: { manifest?: unknown; rules?: unknown[] | 'refused'; branches?: 'refused' } = {},
+  ) =>
     vi.fn(async (url: string) => {
       const path = new URL(url).pathname;
 
@@ -738,6 +755,11 @@ describe('GET /i18n/detection', () => {
         return options.rules === 'refused'
           ? { ok: false, status: 403, json: async () => ({ message: 'Forbidden' }) }
           : ok(options.rules ?? []);
+      }
+      if (path === '/repos/acme/acme-app/branches') {
+        return options.branches === 'refused'
+          ? { ok: false, status: 403, json: async () => ({ message: 'Forbidden' }) }
+          : ok([{ name: 'next' }, { name: 'trunk' }, { name: 'feature/a' }]);
       }
       if (path === '/repos/acme/acme-app/git/trees/trunk') return ok({ tree: TREE, truncated: false });
       if (path.startsWith('/repos/acme/acme-app/git/trees/')) {
@@ -772,7 +794,18 @@ describe('GET /i18n/detection', () => {
       source: 'fr',
       languages: ['fr', 'en'],
       requiresPullRequest: false,
+      branches: ['trunk', 'feature/a', 'next'],
+      folders: ['src'],
+      manifests: ['src/locales/manifest.json'],
     });
+  });
+
+  it('suggests the default branch alone when GitHub refuses the list of the branches', async () => {
+    vi.stubGlobal('fetch', repositoryOnGithub({ branches: 'refused' }));
+
+    const res = await detection('installationId=42&owner=acme&name=acme-app');
+
+    expect(((await res.json()) as { data: { branches: unknown } }).data.branches).toEqual(['trunk']);
   });
 
   it('says that a ruleset requires a pull request on the branch, and says nothing when GitHub refuses', async () => {
