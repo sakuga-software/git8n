@@ -161,6 +161,40 @@ export const problemsOf = (form: ConnectForm): Partial<Record<ConnectField, stri
   return problems;
 };
 
+/** The folder names that say « locales », not which application holds them. */
+const LOCALE_FOLDERS = new Set([
+  'locales',
+  'locale',
+  'i18n',
+  'lang',
+  'langs',
+  'translations',
+  'messages',
+  'src',
+  'public',
+]);
+
+/**
+ * The name to offer for a folder of a monorepo (G8N-120): `shop — admin` for
+ * `apps/admin/locales`. Null for a repository with one folder of locales, which
+ * keeps `<owner>/<name>`.
+ */
+export const suggestedLabelOf = (
+  choice: Pick<RepositoryChoice, 'name' | 'connected'>,
+  localesPath: string,
+  folders: number,
+): string | null => {
+  if (folders < 2 && choice.connected.length === 0) return null;
+
+  const application = localesPath
+    .split('/')
+    .filter(Boolean)
+    .reverse()
+    .find((segment) => !LOCALE_FOLDERS.has(segment.toLowerCase()));
+
+  return application ? `${choice.name} — ${application}` : null;
+};
+
 /** The row that already translates this folder, if one does: connecting it again opens that row. */
 export const connectedFolderOf = (choice: RepositoryChoice, localesPath: string): ConnectedFolder | null =>
   choice.connected.find((row) => row.localesPath === localesPath.trim().replace(/\/+$/, '')) ?? null;

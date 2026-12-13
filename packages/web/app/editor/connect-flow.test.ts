@@ -6,6 +6,7 @@ import {
   problemsOf,
   pushedAgo,
   setupReturnOf,
+  suggestedLabelOf,
   withPage,
   type ConnectForm,
 } from './connect-flow';
@@ -153,6 +154,29 @@ describe('connectedFolderOf (G8N-119)', () => {
 
   it('finds no row for another folder of the same repository', () => {
     expect(connectedFolderOf(choice, 'apps/admin/locales')).toBeNull();
+  });
+});
+
+describe('suggestedLabelOf (G8N-120)', () => {
+  const alone = { name: 'shop', connected: [] };
+
+  it('offers no name for a repository with one folder of locales', () => {
+    expect(suggestedLabelOf(alone, 'src/locales', 1)).toBeNull();
+  });
+
+  it('names a folder of a monorepo after the application that holds it', () => {
+    expect(suggestedLabelOf(alone, 'apps/admin/locales', 2)).toBe('shop — admin');
+    expect(suggestedLabelOf(alone, 'packages/site/src/i18n', 3)).toBe('shop — site');
+  });
+
+  it('names the next folder of a connected repository, even when the detection finds one folder', () => {
+    const connected = { name: 'shop', connected: [{ id: 'r1', localesPath: 'apps/web/locales', label: null }] };
+
+    expect(suggestedLabelOf(connected, 'apps/admin/locales', 1)).toBe('shop — admin');
+  });
+
+  it('offers no name for a folder that only says locales', () => {
+    expect(suggestedLabelOf(alone, 'locales', 2)).toBeNull();
   });
 });
 

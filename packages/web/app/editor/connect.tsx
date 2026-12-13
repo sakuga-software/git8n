@@ -15,6 +15,7 @@ import {
   connectedFolderOf,
   LABEL_MAX,
   problemsOf,
+  suggestedLabelOf,
   type ConnectField,
   type ConnectForm,
   type RepositoryChoice,
@@ -176,8 +177,15 @@ function InstallLink({ href, children }: { href: string; children: React.ReactNo
 const EMPTY_FORM: ConnectForm = { label: '', branch: '', localesPath: '', manifestPath: '', languages: '' };
 
 /** The form, filled from a detection. A field the admin typed in keeps what was typed. */
-const filledFrom = (detection: Detection, before: ConnectForm, typed: ReadonlySet<ConnectField>): ConnectForm => ({
-  label: before.label,
+const filledFrom = (
+  choice: RepositoryChoice,
+  detection: Detection,
+  before: ConnectForm,
+  typed: ReadonlySet<ConnectField>,
+): ConnectForm => ({
+  label: typed.has('label')
+    ? before.label
+    : (suggestedLabelOf(choice, detection.localesPath ?? '', detection.candidates.length) ?? ''),
   branch: typed.has('branch') ? before.branch : detection.branch,
   localesPath: typed.has('localesPath') ? before.localesPath : (detection.localesPath ?? ''),
   manifestPath: typed.has('manifestPath') ? before.manifestPath : (detection.manifestPath ?? ''),
@@ -226,7 +234,7 @@ function RepositoryForm({
       }
 
       setDetection(found);
-      setForm((before) => filledFrom(found, before, typed.current));
+      setForm((before) => filledFrom(choice, found, before, typed.current));
       if (!modeChosen.current && found.requiresPullRequest != null) {
         setPublishMode(found.requiresPullRequest ? 'pull_request' : 'commit');
       }
