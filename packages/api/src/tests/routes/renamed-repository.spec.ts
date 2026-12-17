@@ -138,6 +138,20 @@ describe('a repository renamed on GitHub', () => {
     );
   });
 
+  it('reads the new name from the database when another call renamed the row', async () => {
+    github({ reachable: ['new'], redirect: 'new' });
+    const row = await connect();
+    const stale = { ...row };
+
+    await repositoryToken(row);
+    vi.mocked(fetch).mockClear();
+
+    expect(await repositoryToken(stale)).toBe('ghs_minted');
+    expect(stale.name).toBe('new');
+    // Only the refused token: the token of the new name is held.
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
   it('says so when the new name is already connected', async () => {
     github({ reachable: ['new'], redirect: 'new' });
     const row = await connect();
