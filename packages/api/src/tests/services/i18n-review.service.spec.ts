@@ -5,6 +5,7 @@ import { clearI18nCatalogueCache, getCatalogue } from '@/services/i18n-catalogue
 import { acknowledge, propose, proposedKeys, publish } from '@/services/i18n-git.service';
 import { clearI18nProgressCache, progressOf } from '@/services/i18n-progress.service';
 import { reviewedKeysOf, reviewedLine } from '@/services/i18n-review.service';
+import { forgetRepository } from '@/utils/cache';
 import { fakeRepo, type FakeRepo } from './fake-github-repo';
 import { lineDiff } from './line-diff';
 
@@ -242,6 +243,82 @@ describe('a translation to read again', () => {
     expect(await entryOf('hints.3', { ...repository, createdAt: new Date(Date.now() + 60_000) })).toMatchObject({
       state: 'translated',
     });
+  });
+});
+
+describe('the commits of a busy repository (G8N-124)', () => {
+  const isCommit = (url: string) => /\/commits\/c\d+$/.test(new URL(url).pathname);
+  const commitsAsked = () => repo.fetch.mock.calls.map(([url]) => String(url)).filter((url) => isCommit(url)).length;
+
+  /** Pushes `count` changes of one source text: « Trois 1 », « Trois 2 »… */
+  const pushMany = (count: number, from = 1) => {
+    for (let index = from; index < from + count; index += 1) {
+      repo.moveBranch('main', { [FR]: HINTS_FR.replace('"Trois"', `"Trois ${index}"`) });
+    }
+  };
+
+  it('reads only the new commit after a push', async () => {
+    pushMany(5);
+    await getCatalogue(repository, 'en');
+    expect(commitsAsked()).toBe(5);
+
+    repo.fetch.mockClear();
+    pushMany(1, 6);
+    forgetRepository(repository.id);
+
+    expect(await entryOf('hints.3')).toMatchObject({ state: 'review', was: 'Trois', source: 'Trois 6' });
+    expect(commitsAsked()).toBe(1);
+  });
+
+  it('asks once for a commit that changed the source and the translation', async () => {
+    repo.moveBranch('main', {
+      [FR]: HINTS_FR.replace('"Trois"', '"Trois !"'),
+      [EN]: HINTS_EN.replace('"Three"', '"Three!"'),
+    });
+
+    await getCatalogue(repository, 'en');
+
+    expect(commitsAsked()).toBe(1);
+  });
+
+  it('reads eight commits at once, and keeps their order when the newest answers first', async () => {
+    let running = 0;
+    let most = 0;
+    let delay = 40;
+
+    pushMany(20);
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!isCommit(String(url))) return repo.fetch(url, init);
+
+      running += 1;
+      most = Math.max(most, running);
+      delay = delay === 40 ? 5 : 40;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      running -= 1;
+
+      return repo.fetch(url, init);
+    });
+
+    expect(await entryOf('hints.3')).toMatchObject({ state: 'review', was: 'Trois', source: 'Trois 20' });
+    expect(most).toBe(8);
+  });
+
+  it('reads a commit again after its read failed', async () => {
+    let failures = 1;
+
+    pushMany(3);
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (isCommit(String(url)) && failures > 0) {
+        failures -= 1;
+
+        return { ok: false, status: 502, json: async () => ({ message: 'Bad gateway' }) };
+      }
+
+      return repo.fetch(url, init);
+    });
+
+    await expect(getCatalogue(repository, 'en')).rejects.toThrow(/502/);
+    expect(await entryOf('hints.3')).toMatchObject({ state: 'review', was: 'Trois', source: 'Trois 3' });
   });
 });
 

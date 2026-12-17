@@ -2,6 +2,7 @@ import type { I18nRepository } from '@git8n/db';
 import { ask, GithubError, insideRepository } from '@/services/github-app.service';
 import { fileTextOf, pathsOf } from '@/services/i18n-catalogue.service';
 import { languagesOf } from '@/services/i18n-repositories.service';
+import { createLimit } from '@/utils/limit';
 
 /**
  * The translations to read again, because their source changed (DB-607).
@@ -25,6 +26,17 @@ import { languagesOf } from '@/services/i18n-repositories.service';
 
 /** The commits of the base branch that one read walks at most. */
 export const HISTORY_LIMIT = 300;
+
+/**
+ * How many commits the API reads from GitHub at once, for all the repositories.
+ *
+ * One by one, the 100 commits of a repository took almost two minutes (G8N-124).
+ * All at once, they would reach the secondary rate limit of GitHub.
+ */
+const COMMITS_AT_ONCE = 8;
+
+/** How many commits the API keeps in each map below, the least recently read first out. */
+const COMMIT_LIMIT = 5000;
 
 /** The trailer that keeps a translation as it is, after its source changed. */
 export const REVIEWED = 'Reviewed';
@@ -78,6 +90,51 @@ const commitsOf = async (
   return rows.slice(0, HISTORY_LIMIT);
 };
 
+const inTurn = createLimit(COMMITS_AT_ONCE);
+
+/**
+ * What each commit changed (G8N-124).
+ *
+ * A commit never changes, so an entry is never out of date. A push drops the
+ * catalogues of a repository, but it must not drop these entries.
+ */
+const paths = new Map<string, Promise<string[]>>();
+const changes = new Map<string, Promise<Change[]>>();
+
+/** Empties what is held of the commits. The tests call it; nothing else needs it. */
+export const clearReviewedCommits = (): void => {
+  paths.clear();
+  changes.clear();
+};
+
+/** The held answer for `key`, or the one of `read`. A failed read is not held. */
+const remembered = <T>(held: Map<string, Promise<T>>, key: string, read: () => Promise<T>): Promise<T> => {
+  const answer = held.get(key) ?? read();
+
+  held.delete(key);
+  held.set(key, answer);
+  if (held.size > COMMIT_LIMIT) held.delete(held.keys().next().value!);
+
+  answer.catch(() => {
+    if (held.get(key) === answer) held.delete(key);
+  });
+
+  return answer;
+};
+
+/** The paths a commit changed under the locales, in every language. */
+const localePathsOf = (repository: I18nRepository, token: string, sha: string): Promise<string[]> =>
+  remembered(paths, `${repository.id}:${repository.localesPath}:${sha}`, async () => {
+    const answer = await ask<{ files?: Array<{ filename: string }> }>(
+      `${repo(repository)}/commits/${insideRepository(sha)}`,
+      token,
+    );
+
+    return (answer.files ?? [])
+      .map((file) => file.filename)
+      .filter((name) => name.startsWith(`${repository.localesPath}/`));
+  });
+
 /** The locale files a commit changed in one language, by file name without the extension. */
 const filesChangedIn = async (
   repository: I18nRepository,
@@ -85,14 +142,9 @@ const filesChangedIn = async (
   sha: string,
   language: string,
 ): Promise<string[]> => {
-  const answer = await ask<{ files?: Array<{ filename: string }> }>(
-    `${repo(repository)}/commits/${insideRepository(sha)}`,
-    token,
-  );
   const prefix = `${repository.localesPath}/${language}/`;
 
-  return (answer.files ?? [])
-    .map((file) => file.filename)
+  return (await localePathsOf(repository, token, sha))
     .filter((name) => name.startsWith(prefix) && name.endsWith('.json') && !name.slice(prefix.length).includes('/'))
     .map((name) => name.slice(prefix.length, -'.json'.length));
 };
@@ -124,8 +176,8 @@ interface Change {
   before: string | undefined;
 }
 
-/** The keys one commit changed in one language. */
-const changesOf = async (
+/** The keys one commit changed in one language, read from GitHub. */
+const readChanges = async (
   repository: I18nRepository,
   token: string,
   commit: ListedCommit,
@@ -147,6 +199,17 @@ const changesOf = async (
 
   return changes;
 };
+
+/** The keys one commit changed in one language. */
+const changesOf = (
+  repository: I18nRepository,
+  token: string,
+  commit: ListedCommit,
+  language: string,
+): Promise<Change[]> =>
+  remembered(changes, `${repository.id}:${repository.localesPath}:${language}:${commit.sha}`, () =>
+    inTurn(() => readChanges(repository, token, commit, language)),
+  );
 
 /**
  * The keys of one target language to read again, at the head `ref` of the base branch.
@@ -174,28 +237,31 @@ export const reviewsOf = async (
     commitsOf(repository, token, ref),
     commitsOf(repository, token, ref, `${repository.localesPath}/${language}`),
   ]);
-  // The place of a commit in the history is its clock: 0 is the newest. A
-  // date would tie a source change and its translation made in one commit.
-  const placeOf = new Map(history.map((commit, index) => [commit.sha, index]));
   const targetShas = new Set(targetCommits.map((commit) => commit.sha));
   const sourceShas = new Set(sourceCommits.map((commit) => commit.sha));
+  const events = await Promise.all(
+    history.map(async (commit) => {
+      const [ofSource, ofTarget] = await Promise.all([
+        sourceShas.has(commit.sha) ? changesOf(repository, token, commit, source) : [],
+        targetShas.has(commit.sha) ? changesOf(repository, token, commit, language) : [],
+      ]);
 
+      return { commit, ofSource, ofTarget };
+    }),
+  );
+
+  // The place of a commit in the history is its clock. A date would tie a
+  // source change and its translation made in one commit.
   // Oldest first, so the last event of a key is the one that stays.
-  for (const commit of [...history].reverse()) {
-    if (!placeOf.has(commit.sha)) continue;
-
-    if (sourceShas.has(commit.sha)) {
-      for (const change of await changesOf(repository, token, commit, source)) {
-        // The first change since the translation is the text it answers. A
-        // later change keeps that text, not the one in between.
-        if (!reviews.has(change.id)) reviews.set(change.id, { was: change.before ?? '' });
-      }
+  for (const { commit, ofSource, ofTarget } of events.reverse()) {
+    // The first change since the translation is the text it answers. A later
+    // change keeps that text, not the one in between.
+    for (const change of ofSource) {
+      if (!reviews.has(change.id)) reviews.set(change.id, { was: change.before ?? '' });
     }
 
     // A translation changed in the same commit as its source follows it.
-    if (targetShas.has(commit.sha)) {
-      for (const change of await changesOf(repository, token, commit, language)) reviews.delete(change.id);
-    }
+    for (const change of ofTarget) reviews.delete(change.id);
 
     for (const id of reviewedKeysOf(commit.commit.message, language)) reviews.delete(id);
   }
