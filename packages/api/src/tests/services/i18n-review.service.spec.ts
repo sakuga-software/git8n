@@ -4,7 +4,7 @@ import type { I18nRepository } from '@git8n/db';
 import { clearI18nCatalogueCache, getCatalogue } from '@/services/i18n-catalogue.service';
 import { acknowledge, propose, proposedKeys, publish } from '@/services/i18n-git.service';
 import { clearI18nProgressCache, progressOf } from '@/services/i18n-progress.service';
-import { reviewedKeysOf, reviewedLine } from '@/services/i18n-review.service';
+import { reviewedKeysOf, reviewedLine, reviewsOf } from '@/services/i18n-review.service';
 import { forgetRepository } from '@/utils/cache';
 import { fakeRepo, type FakeRepo } from './fake-github-repo';
 import { lineDiff } from './line-diff';
@@ -319,6 +319,44 @@ describe('the commits of a busy repository (G8N-124)', () => {
 
     await expect(getCatalogue(repository, 'en')).rejects.toThrow(/502/);
     expect(await entryOf('hints.3')).toMatchObject({ state: 'review', was: 'Trois', source: 'Trois 3' });
+  });
+});
+
+describe('a repository renamed during a read (G8N-124)', () => {
+  it('does not give the failure of the old name to a caller with the new name', async () => {
+    let failOldName = () => {};
+    const oldNameFails = new Promise<void>((resolve) => {
+      failOldName = resolve;
+    });
+    const asked = vi.fn<(path: string) => void>();
+
+    repo.moveBranch('main', { [FR]: HINTS_FR.replace('"Trois"', '"Trois !"') });
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const { pathname } = new URL(String(url));
+
+      if (/^\/repos\/acme\/old-app\/commits\/c\d+$/.test(pathname)) {
+        asked(pathname);
+        await oldNameFails;
+
+        return { ok: false, status: 404, json: async () => ({ message: 'Not Found' }) };
+      }
+
+      return repo.fetch(String(url).replace('/acme/old-app/', '/acme/acme-app/'), init);
+    });
+
+    const before = reviewsOf({ ...repository, name: 'old-app' }, 'token', head(), 'en');
+    const failed = expect(before).rejects.toThrow(/404/);
+
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+
+    const after = reviewsOf(repository, 'token', head(), 'en');
+
+    // The second caller reaches the commit while the first read is in flight.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    failOldName();
+
+    await failed;
+    expect([...(await after)]).toEqual([['woodlock\nhints.3', { was: 'Trois' }]]);
   });
 });
 

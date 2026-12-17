@@ -107,6 +107,15 @@ export const clearReviewedCommits = (): void => {
   changes.clear();
 };
 
+/**
+ * The name of a commit in the maps above.
+ *
+ * It holds the name of the repository: after a rename, a caller must not wait
+ * for a read that started with the old name and can fail.
+ */
+const keyOfCommit = ({ id, owner, name, localesPath }: I18nRepository, sha: string): string =>
+  `${id}:${owner}/${name}:${localesPath}:${sha}`;
+
 /** The held answer for `key`, or the one of `read`. A failed read is not held. */
 const remembered = <T>(held: Map<string, Promise<T>>, key: string, read: () => Promise<T>): Promise<T> => {
   const answer = held.get(key) ?? read();
@@ -124,7 +133,7 @@ const remembered = <T>(held: Map<string, Promise<T>>, key: string, read: () => P
 
 /** The paths a commit changed under the locales, in every language. */
 const localePathsOf = (repository: I18nRepository, token: string, sha: string): Promise<string[]> =>
-  remembered(paths, `${repository.id}:${repository.localesPath}:${sha}`, async () => {
+  remembered(paths, keyOfCommit(repository, sha), async () => {
     const answer = await ask<{ files?: Array<{ filename: string }> }>(
       `${repo(repository)}/commits/${insideRepository(sha)}`,
       token,
@@ -207,7 +216,7 @@ const changesOf = (
   commit: ListedCommit,
   language: string,
 ): Promise<Change[]> =>
-  remembered(changes, `${repository.id}:${repository.localesPath}:${language}:${commit.sha}`, () =>
+  remembered(changes, `${keyOfCommit(repository, commit.sha)}:${language}`, () =>
     inTurn(() => readChanges(repository, token, commit, language)),
   );
 
