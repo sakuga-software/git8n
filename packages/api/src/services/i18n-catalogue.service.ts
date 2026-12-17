@@ -2,7 +2,7 @@ import type { I18nRepository } from '@git8n/db';
 import { ask, GithubAppNotConfiguredError, GithubError, insideRepository } from '@/services/github-app.service';
 import { repositoryToken, UnreachableRepositoryError } from '@/services/i18n-repository-token.service';
 import { languagesOf, UnknownLanguageError } from '@/services/i18n-repositories.service';
-import { reviewsOf } from '@/services/i18n-review.service';
+import { clearReviewedCommits, reviewsOf } from '@/services/i18n-review.service';
 import { marksOf, sourceHashOf } from '@/services/intended-empty';
 import { fileName, localeManifestSchema, type FileState } from '@/schemas/i18n';
 import { createCache } from '@/utils/cache';
@@ -521,6 +521,7 @@ const catalogues = createCache<Catalogue>(CACHE_MS);
 export const clearI18nCatalogueCache = (): void => {
   catalogues.clear();
   blobs.clear();
+  clearReviewedCommits();
 };
 
 /**
