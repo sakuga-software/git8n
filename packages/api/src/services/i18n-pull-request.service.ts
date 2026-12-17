@@ -1,6 +1,7 @@
 import type { I18nRepository } from '@git8n/db';
 import { countKeys, messageOf } from '@git8n/db/messages';
-import { ask, GithubError, insideRepository, installationToken } from '@/services/github-app.service';
+import { ask, GithubError, insideRepository } from '@/services/github-app.service';
+import { repositoryToken } from '@/services/i18n-repository-token.service';
 import { createCache } from '@/utils/cache';
 
 /**
@@ -73,7 +74,7 @@ export const publishToken = async (repository: I18nRepository): Promise<string> 
     repository.publishMode === 'pull_request' ? { contents: 'write', pull_requests: 'write' } : { contents: 'write' };
 
   try {
-    return await installationToken(repository.installationId, { repository: repository.name, permissions });
+    return await repositoryToken(repository, permissions);
   } catch (error) {
     if (isMissingPermission(error)) throw new MissingPermissionError(repository, 'Pull requests: write');
 

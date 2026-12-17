@@ -1,5 +1,6 @@
 import type { I18nRepository } from '@git8n/db';
-import { ask, GithubError, insideRepository, installationToken } from '@/services/github-app.service';
+import { ask, GithubError, insideRepository } from '@/services/github-app.service';
+import { repositoryToken } from '@/services/i18n-repository-token.service';
 import {
   contentOf,
   filesOf,
@@ -93,11 +94,7 @@ export class StaleBranchError extends Error {
 }
 
 /** A token that may write this repository, and nothing else. */
-const writeToken = (repository: I18nRepository) =>
-  installationToken(repository.installationId, {
-    repository: repository.name,
-    permissions: { contents: 'write' },
-  });
+const writeToken = (repository: I18nRepository) => repositoryToken(repository, { contents: 'write' });
 
 /** Who wrote a batch. git keeps the author; the App is only the committer. */
 export interface Author {
