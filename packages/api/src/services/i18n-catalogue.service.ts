@@ -1,11 +1,6 @@
 import type { I18nRepository } from '@git8n/db';
-import {
-  ask,
-  GithubAppNotConfiguredError,
-  GithubError,
-  insideRepository,
-  installationToken,
-} from '@/services/github-app.service';
+import { ask, GithubAppNotConfiguredError, GithubError, insideRepository } from '@/services/github-app.service';
+import { repositoryToken, UnreachableRepositoryError } from '@/services/i18n-repository-token.service';
 import { languagesOf, UnknownLanguageError } from '@/services/i18n-repositories.service';
 import { reviewsOf } from '@/services/i18n-review.service';
 import { marksOf, sourceHashOf } from '@/services/intended-empty';
@@ -154,11 +149,7 @@ interface ContentsEntry {
 }
 
 /** A token that may read this repository, and nothing else. */
-const readToken = (repository: I18nRepository) =>
-  installationToken(repository.installationId, {
-    repository: repository.name,
-    permissions: { contents: 'read' },
-  });
+const readToken = (repository: I18nRepository) => repositoryToken(repository, { contents: 'read' });
 
 /** The files of one language directory, by name without the extension. */
 export const filesOf = async (
@@ -549,9 +540,15 @@ export const getCatalogue = (
     keyOf(repository.id, language),
     () =>
       read(repository, language).catch((error: unknown) => {
-        // An operator or a caller acts on these two. Wrapped, they reach the
+        // An operator or a caller acts on these three. Wrapped, they reach the
         // route as a server failure.
-        if (error instanceof GithubAppNotConfiguredError || error instanceof UnknownLanguageError) throw error;
+        if (
+          error instanceof GithubAppNotConfiguredError ||
+          error instanceof UnknownLanguageError ||
+          error instanceof UnreachableRepositoryError
+        ) {
+          throw error;
+        }
 
         throw new Error(`The translations of ${language} were not read: ${describeError(error)}`, { cause: error });
       }),

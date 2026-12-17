@@ -8,11 +8,11 @@ import {
   GithubAppNotConfiguredError,
   GithubError,
   insideRepository,
-  installationToken,
   repositoriesOf,
 } from '@/services/github-app.service';
 import { forgetRepository } from '@/utils/cache';
 import { manifestPathOf } from '@/services/i18n-catalogue.service';
+import { repositoryToken } from '@/services/i18n-repository-token.service';
 
 /**
  * The repositories the editor translates (DB-210).
@@ -349,7 +349,7 @@ const ensureOnGithub = async (row: I18nRepository, next: I18nRepository): Promis
   // A change of the mode or of a format reads nothing on GitHub.
   if (!branchOrPathMoved && !manifestToRead) return;
 
-  const token = await installationToken(row.installationId, { repository: row.name });
+  const token = await repositoryToken(row);
   const repository = repositoryPath(row);
   const ref = `?ref=${encodeURIComponent(next.branch)}`;
   const exists = async (path: string): Promise<unknown> =>

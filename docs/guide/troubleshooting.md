@@ -54,6 +54,16 @@ CLI now keeps its session in `~/.config/git8n/credentials.json`, and does not
 read the old file.
 [Access tokens](../agents/tokens.md) tells how.
 
+## I renamed a repository on GitHub
+
+You have nothing to do. The editor finds the new name at the next read, and
+keeps the translations, the members and the settings.
+
+If the editor says « The GitHub App does not reach … », the installation lost
+its access: the repository was deleted, moved to another account, or removed
+from the installation. Give the App access to it again, in the settings of the
+installation on GitHub.
+
 ## « Brancher un dépôt » does not list my repository
 
 The page lists only the repositories that an installation of the GitHub App

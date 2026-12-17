@@ -39,7 +39,6 @@ import {
   GithubAppNotConfiguredError,
   GithubError,
   installations,
-  installationToken,
   repositoriesOf,
 } from '@/services/github-app.service';
 import { getCatalogue, manifestPathOf, watchCatalogue } from '@/services/i18n-catalogue.service';
@@ -55,6 +54,7 @@ import {
   UnknownRepositoryError,
 } from '@/services/i18n-repositories.service';
 import { heldLastPullOf, MissingPermissionError, PublishConflictError } from '@/services/i18n-pull-request.service';
+import { repositoryToken, UnreachableRepositoryError } from '@/services/i18n-repository-token.service';
 import { UnwritableKeyError } from '@/services/i18n-git.service';
 import { detect } from '@/services/i18n-detection.service';
 import { reachableRepositories } from '@/services/i18n-reachable.service';
@@ -140,6 +140,11 @@ const answer = async <T>(read: () => Promise<T>): Promise<T> => {
     // with no secrets is: an owner of the installation acts, not the caller.
     if (error instanceof GithubAppNotConfiguredError || error instanceof MissingPermissionError) {
       throw new HTTPException(503, { message: error.message });
+    }
+
+    // Not a 503: the editor shows a 503 of a publication as a missing permission.
+    if (error instanceof UnreachableRepositoryError) {
+      throw new HTTPException(424, { message: error.message });
     }
 
     if (error instanceof PublishConflictError) {
@@ -667,7 +672,7 @@ router.post('/repositories/:id/members', signedIn, async (c) => {
 
   const resolveLogin = async (login: string) => {
     try {
-      const token = await installationToken(repository.installationId, { repository: repository.name });
+      const token = await repositoryToken(repository);
       const found = await askGithub<{ id: number; login: string }>(`/users/${encodeURIComponent(login)}`, token);
 
       return { id: String(found.id), login: found.login };

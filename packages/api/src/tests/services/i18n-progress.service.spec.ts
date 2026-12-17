@@ -193,7 +193,7 @@ describe('what the progress costs', () => {
 
     await progressOf(repository, { now: new Date('2026-10-08T10:01:01Z') });
 
-    expect(repo.fetch.mock.calls.length).toBeGreaterThan(calls);
+    await vi.waitFor(() => expect(repo.fetch.mock.calls.length).toBeGreaterThan(calls));
   });
 
   /** Two panels that open together must not read every language twice. */
