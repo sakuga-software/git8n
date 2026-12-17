@@ -62,6 +62,17 @@ const newNameOf = async (repository: I18nRepository, refusal: GithubError): Prom
   return { owner: current.owner, name: current.name };
 };
 
+/** The name in the database, if another call renamed the row after `repository` was read. */
+const alreadyRenamed = async (repository: I18nRepository): Promise<RepositoryName | null> => {
+  const [row] = await db()
+    .select({ owner: i18nRepositories.owner, name: i18nRepositories.name })
+    .from(i18nRepositories)
+    .where(eq(i18nRepositories.id, repository.id))
+    .limit(1);
+
+  return row && !sameName(row, repository) ? row : null;
+};
+
 /** Writes the new name on every row of the repository: a monorepo has one row for each folder. */
 const rename = async (repository: I18nRepository, to: RepositoryName): Promise<void> => {
   try {
@@ -111,19 +122,21 @@ export const repositoryToken = async (
   } catch (refusal) {
     if (!(refusal instanceof GithubError) || refusal.status !== 422) throw refusal;
 
-    const renamed = await newNameOf(repository, refusal).catch((error: unknown) => {
+    const unread = (error: unknown) => {
       if (error instanceof UnreachableRepositoryError) throw error;
 
       logger.error('The new name of a repository was not read', { error });
 
       return null;
-    });
+    };
+    const known = await alreadyRenamed(repository).catch(unread);
+    const current = known ?? (await newNameOf(repository, refusal).catch(unread));
 
     // The name is good, so GitHub refused for another reason, for example a permission.
-    if (!renamed) throw refusal;
+    if (!current) throw refusal;
 
-    await rename(repository, renamed);
-    Object.assign(repository, renamed);
+    if (!known) await rename(repository, current);
+    Object.assign(repository, current);
 
     return mint();
   }
