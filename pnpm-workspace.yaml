@@ -11,7 +11,7 @@ catalog:
   '@types/node': ^26.6.2
   '@types/react': ^19.3.0
   '@types/react-dom': ^19.3.0
-  better-auth: ^1.7.5
+  better-auth: ^1.7.31
   drizzle-orm: 0.45.3
   nodemailer: 10.1.4
   postgres: 3.4.9
@@ -28,3 +28,19 @@ catalog:
 allowBuilds:
   '@tailwindcss/oxide': true
   esbuild: true
+
+# A version must be 7 days old before an install takes it (SEC-70).
+minimumReleaseAge: 10080
+# Exact versions that can skip the 7 days, each with its reason.
+# better-auth 1.7.31 and its packages of the same release: exception that
+# Mathieu gave on 2026-12-23 (SEC-70). Remove these lines after
+# 2026-12-25 19:09 UTC, when 1.7.31 passes the 7 days.
+minimumReleaseAgeExclude:
+  - '@better-auth/core@1.7.31'
+  - '@better-auth/drizzle-adapter@1.7.31'
+  - '@better-auth/kysely-adapter@1.7.31'
+  - '@better-auth/memory-adapter@1.7.31'
+  - '@better-auth/mongo-adapter@1.7.31'
+  - '@better-auth/prisma-adapter@1.7.31'
+  - '@better-auth/telemetry@1.7.31'
+  - 'better-auth@1.7.31'
